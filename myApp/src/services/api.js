@@ -1,6 +1,16 @@
+import { Platform } from "react-native";
 import { auth } from "../config/firebase";
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:5000";
+function resolveApiBaseUrl() {
+  const configured = process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:5000";
+  if (Platform.OS === "web" && configured.includes("10.0.2.2")) {
+    const host = typeof window !== "undefined" && window.location?.hostname ? window.location.hostname : "localhost";
+    return configured.replace("10.0.2.2", host);
+  }
+  return configured;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 async function fetchWithAuth(endpoint, options = {}) {
   const user = auth.currentUser;
@@ -39,10 +49,14 @@ export const api = {
   getUserStatus: () => fetchWithAuth("/api/user/status"),
   getAnalytics: () => fetchWithAuth("/api/user/analytics"),
 
-  // Analysis
+  // Analysis (local ONNX model)
   analyzeHair: (data) => fetchWithAuth("/api/analysis/analyze-hair", {
     method: "POST",
     body: JSON.stringify(data),
+  }),
+  generateWeeklySnapshot: (weekEndDay) => fetchWithAuth("/api/analysis/weekly-snapshot", {
+    method: "POST",
+    body: JSON.stringify({ weekEndDay }),
   }),
 
   // Progress
@@ -51,7 +65,7 @@ export const api = {
     body: JSON.stringify(data),
   }),
 
-  // Photo
+  // Photo (local backend storage, Spark-free)
   uploadMilestonePhoto: (data) => fetchWithAuth("/api/photo/upload-milestone", {
     method: "POST",
     body: JSON.stringify(data),

@@ -1,10 +1,12 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import { Platform } from 'react-native';
 import { auth } from '../config/firebase';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   signInWithCredential,
+  signInWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut as firebaseSignOut
@@ -63,11 +65,13 @@ async function fetchUserStatusWithTimeout() {
   return Promise.race([getUserStatus(), timeoutPromise]);
 }
 
-// ── Google Sign-In config (module level, runs once) ──
-GoogleSignin.configure({
-  webClientId: '1000400594570-p4fen6m80e75i5unq51kvdkj8upab5o0.apps.googleusercontent.com',
-  offlineAccess: false,
-});
+// ── Google Sign-In config (native only — web uses Firebase signInWithPopup) ──
+if (Platform.OS !== 'web') {
+  GoogleSignin.configure({
+    webClientId: '1000400594570-p4fen6m80e75i5unq51kvdkj8upab5o0.apps.googleusercontent.com',
+    offlineAccess: false,
+  });
+}
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -244,6 +248,12 @@ export const AuthProvider = ({ children }) => {
   // ── Google Login ──
   const loginWithGoogle = async () => {
     try {
+      if (Platform.OS === 'web') {
+        const provider = new GoogleAuthProvider();
+        await signInWithPopup(auth, provider);
+        return true;
+      }
+
       await GoogleSignin.hasPlayServices();
       const userInfo = await GoogleSignin.signIn();
       const idToken = userInfo.data?.idToken ?? userInfo.idToken;
@@ -274,7 +284,9 @@ export const AuthProvider = ({ children }) => {
   // ── Logout ──
   const logout = async () => {
     try {
-      await GoogleSignin.signOut();
+      if (Platform.OS !== 'web') {
+        await GoogleSignin.signOut();
+      }
       await firebaseSignOut(auth);
       setUser(null);
     } catch (e) {

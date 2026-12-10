@@ -571,7 +571,7 @@ const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDism
     } catch (e: any) {
       Alert.alert(
         'Upload Failed',
-        'Firebase Storage is required (Blaze plan). Your photo will be uploadable once you upgrade.',
+        e?.message || 'Could not upload photo. Please make sure the backend server is running and try again.',
         [{ text: 'Continue Anyway', onPress: onDismiss }]
       );
     } finally {

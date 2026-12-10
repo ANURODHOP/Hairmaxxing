@@ -2,6 +2,7 @@ const admin = require("firebase-admin");
 const dotenv = require("dotenv");
 dotenv.config();
 
+// Uses only Firebase Spark (free) services: Authentication + Cloud Firestore.
 if (!admin.apps.length) {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY
     ? process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n")
@@ -14,9 +15,8 @@ if (!admin.apps.length) {
         clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
         privateKey,
       }),
-      storageBucket: `${process.env.FIREBASE_PROJECT_ID}.appspot.com`,
     });
-    console.log("✅ Firebase Admin initialized successfully");
+    console.log("✅ Firebase Admin initialized (Spark-free: Auth + Firestore)");
   } else {
     console.error(
       "❌ Firebase Admin: Missing env variables (FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY)"
@@ -27,6 +27,5 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const auth = admin.auth();
-const storage = admin.storage();
 
-module.exports = { admin, db, auth, storage };
+module.exports = { admin, db, auth };
