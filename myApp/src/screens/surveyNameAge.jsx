@@ -1,7 +1,7 @@
 /**
- * Premium SurveyNameAge.jsx
- * Startup-grade onboarding screen
- * Smooth wheel picker + premium motion + tactile interactions
+ * SurveyNameAge.jsx
+ * Onboarding Step 1: Name input + smooth wheel age picker
+ * Works cleanly on Web (mouse wheel, trackpad, click, keyboard) and Native (touch/momentum).
  */
 
 import React, {
@@ -12,7 +12,6 @@ import React, {
   useState,
   memo,
 } from 'react';
-
 import {
   View,
   Text,
@@ -23,26 +22,19 @@ import {
   KeyboardAvoidingView,
   Platform,
   FlatList,
+  ScrollView,
   Dimensions,
   Animated,
   Keyboard,
-  TouchableWithoutFeedback,
 } from 'react-native';
-
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-
 import { useSurvey } from '../context/useSurvey';
-import { COLORS } from '../theme/colors';
 
 const { width } = Dimensions.get('window');
 
-/* ─────────────────────────────────────────────
-   Constants
-───────────────────────────────────────────── */
-
-const ITEM_HEIGHT = 64;
+const ITEM_HEIGHT = 56;
 const VISIBLE_ITEMS = 5;
 const PICKER_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
 
@@ -54,22 +46,51 @@ const AGES = Array.from(
   (_, i) => i + MIN_AGE
 );
 
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
+
+function safeHaptic(style = Haptics.ImpactFeedbackStyle.Light) {
+  if (Platform.OS !== 'web') {
+    Haptics.impactAsync(style).catch(() => {});
+  }
+}
+
+function safeNotify(type) {
+  if (Platform.OS !== 'web') {
+    Haptics.notificationAsync(type).catch(() => {});
+  }
+}
+
 /* ─────────────────────────────────────────────
-   Animated Age Item
+   Animated Age Item (60fps interpolated scale & opacity)
 ───────────────────────────────────────────── */
 
-const AgeItem = memo(function AgeItem({ item, selectedAge, onPress }) {
-  const distance = Math.abs(item - selectedAge);
+const AgeItem = memo(function AgeItem({ item, index, selectedAge, scrollY, onPress }) {
+  const isSelected = item === selectedAge;
+  const centerOffset = index * ITEM_HEIGHT;
 
-  const opacity =
-    distance === 0 ? 1 :
-    distance === 1 ? 0.55 :
-    distance === 2 ? 0.22 : 0.08;
+  const opacity = scrollY.interpolate({
+    inputRange: [
+      centerOffset - ITEM_HEIGHT * 2,
+      centerOffset - ITEM_HEIGHT,
+      centerOffset,
+      centerOffset + ITEM_HEIGHT,
+      centerOffset + ITEM_HEIGHT * 2,
+    ],
+    outputRange: [0.18, 0.5, 1, 0.5, 0.18],
+    extrapolate: 'clamp',
+  });
 
-  const scale =
-    distance === 0 ? 1.2 :
-    distance === 1 ? 1 :
-    distance === 2 ? 0.92 : 0.82;
+  const scale = scrollY.interpolate({
+    inputRange: [
+      centerOffset - ITEM_HEIGHT * 2,
+      centerOffset - ITEM_HEIGHT,
+      centerOffset,
+      centerOffset + ITEM_HEIGHT,
+      centerOffset + ITEM_HEIGHT * 2,
+    ],
+    outputRange: [0.78, 0.92, 1.18, 0.92, 0.78],
+    extrapolate: 'clamp',
+  });
 
   return (
     <TouchableOpacity
@@ -84,15 +105,8 @@ const AgeItem = memo(function AgeItem({ item, selectedAge, onPress }) {
           {
             opacity,
             transform: [{ scale }],
-            color:
-              distance === 0
-                ? '#FFFFFF'
-                : 'rgba(255,255,255,0.8)',
-
-            fontWeight:
-              distance === 0
-                ? '900'
-                : '600',
+            color: isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.75)',
+            fontWeight: isSelected ? '900' : '600',
           },
         ]}
       >
@@ -108,81 +122,160 @@ const AgeItem = memo(function AgeItem({ item, selectedAge, onPress }) {
 
 const WheelPicker = ({ value, onChange }) => {
   const listRef = useRef(null);
+  const initialIndex = Math.max(0, Math.min(AGES.length - 1, value - MIN_AGE));
+  const scrollY = useRef(new Animated.Value(initialIndex * ITEM_HEIGHT)).current;
+  const currentAgeRef = useRef(value);
+  const snapTimerRef = useRef(null);
+  const isSnappingRef = useRef(false);
+
+  const clampAge = useCallback(
+    (age) => Math.min(MAX_AGE, Math.max(MIN_AGE, age)),
+    []
+  );
 
   const scrollToAge = useCallback(
     (age, animated = true) => {
-      const index = age - MIN_AGE;
-
+      const clamped = clampAge(age);
+      const index = clamped - MIN_AGE;
+      isSnappingRef.current = animated;
       listRef.current?.scrollToOffset({
         offset: index * ITEM_HEIGHT,
         animated,
       });
+      if (animated) {
+        setTimeout(() => {
+          isSnappingRef.current = false;
+        }, 280);
+      } else {
+        scrollY.setValue(index * ITEM_HEIGHT);
+      }
     },
-    []
+    [clampAge, scrollY]
   );
 
+  // Sync scroll position on mount and if external value changes (e.g. step buttons / AsyncStorage load)
   useEffect(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (currentAgeRef.current !== value) {
+        currentAgeRef.current = value;
+      }
       scrollToAge(value, false);
-    }, 50);
+    }, 40);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (value !== currentAgeRef.current) {
+      currentAgeRef.current = value;
+      scrollToAge(value, true);
+    }
+  }, [value, scrollToAge]);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+    };
   }, []);
 
-  const handleMomentumEnd = useCallback(
-    async (e) => {
-      const offsetY = e.nativeEvent.contentOffset.y;
-
-      const index = Math.round(offsetY / ITEM_HEIGHT);
-
-      const age = Math.min(
-        MAX_AGE,
-        Math.max(MIN_AGE, MIN_AGE + index)
+  const snapToOffset = useCallback(
+    (offsetY) => {
+      const index = Math.min(
+        AGES.length - 1,
+        Math.max(0, Math.round(offsetY / ITEM_HEIGHT))
       );
-
-      onChange(age);
-
-      Haptics.impactAsync(
-        Haptics.ImpactFeedbackStyle.Medium
-      );
-
-      scrollToAge(age);
+      const nextAge = MIN_AGE + index;
+      if (nextAge !== currentAgeRef.current) {
+        currentAgeRef.current = nextAge;
+        onChange(nextAge);
+        safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
+      }
+      const targetOffset = index * ITEM_HEIGHT;
+      if (Math.abs(offsetY - targetOffset) > 1.5) {
+        scrollToAge(nextAge, true);
+      }
     },
-    [onChange]
+    [onChange, scrollToAge]
+  );
+
+  const handleScroll = useMemo(
+    () =>
+      Animated.event(
+        [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+        {
+          useNativeDriver: true,
+          listener: (e) => {
+            const offsetY = e.nativeEvent.contentOffset.y;
+            const index = Math.min(
+              AGES.length - 1,
+              Math.max(0, Math.round(offsetY / ITEM_HEIGHT))
+            );
+            const liveAge = MIN_AGE + index;
+            if (liveAge !== currentAgeRef.current) {
+              currentAgeRef.current = liveAge;
+              onChange(liveAge);
+              safeHaptic(Haptics.ImpactFeedbackStyle.Light);
+            }
+
+            // On Web (mouse wheel / trackpad), onMomentumScrollEnd does not fire reliably,
+            // so debounce a gentle snap after scrolling stops.
+            if (Platform.OS === 'web' && !isSnappingRef.current) {
+              if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+              snapTimerRef.current = setTimeout(() => {
+                snapToOffset(offsetY);
+              }, 120);
+            }
+          },
+        }
+      ),
+    [onChange, scrollY, snapToOffset]
+  );
+
+  const handleScrollEndDrag = useCallback(
+    (e) => {
+      const velocityY = e.nativeEvent.velocity?.y ?? 0;
+      if (Math.abs(velocityY) < 0.05) {
+        snapToOffset(e.nativeEvent.contentOffset.y);
+      }
+    },
+    [snapToOffset]
+  );
+
+  const handleMomentumEnd = useCallback(
+    (e) => {
+      snapToOffset(e.nativeEvent.contentOffset.y);
+    },
+    [snapToOffset]
   );
 
   const handlePress = useCallback(
-    async (age) => {
+    (age) => {
+      currentAgeRef.current = age;
       onChange(age);
-
-      Haptics.impactAsync(
-        Haptics.ImpactFeedbackStyle.Light
-      );
-
-      scrollToAge(age);
+      safeHaptic(Haptics.ImpactFeedbackStyle.Light);
+      scrollToAge(age, true);
     },
-    [onChange]
+    [onChange, scrollToAge]
   );
 
   const renderItem = useCallback(
-    ({ item }) => (
+    ({ item, index }) => (
       <AgeItem
         item={item}
+        index={index}
         selectedAge={value}
+        scrollY={scrollY}
         onPress={handlePress}
       />
     ),
-    [value]
+    [value, scrollY, handlePress]
   );
 
   return (
     <View style={wheel.container}>
-
       {/* Selection Glow */}
-      <View style={wheel.selectionBand}>
+      <View pointerEvents="none" style={wheel.selectionBand}>
         <LinearGradient
-          colors={[
-            'rgba(255,255,255,0.08)',
-            'rgba(255,255,255,0.02)',
-          ]}
+          colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.03)']}
           style={StyleSheet.absoluteFillObject}
         />
       </View>
@@ -201,19 +294,23 @@ const WheelPicker = ({ value, onChange }) => {
         style={[wheel.fade, wheel.fadeBottom]}
       />
 
-      <FlatList
+      <AnimatedFlatList
         ref={listRef}
         data={AGES}
         keyExtractor={(item) => item.toString()}
         renderItem={renderItem}
         showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
         snapToInterval={ITEM_HEIGHT}
+        snapToAlignment="center"
         decelerationRate="fast"
         bounces={false}
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        onScrollEndDrag={handleScrollEndDrag}
         onMomentumScrollEnd={handleMomentumEnd}
         contentContainerStyle={{
-          paddingVertical:
-            (PICKER_HEIGHT - ITEM_HEIGHT) / 2,
+          paddingVertical: (PICKER_HEIGHT - ITEM_HEIGHT) / 2,
         }}
         getItemLayout={(_, index) => ({
           length: ITEM_HEIGHT,
@@ -231,162 +328,134 @@ const WheelPicker = ({ value, onChange }) => {
 
 const SurveyNameAge = () => {
   const router = useRouter();
+  const { step1Data, setStep1Data, surveyLoading } = useSurvey();
 
-  const { step1Data, setStep1Data } = useSurvey();
-
-  const [name, setName] = useState(
-    step1Data.name || ''
-  );
-
-  const [age, setAge] = useState(
-    step1Data.age || 22
-  );
-
+  const [name, setName] = useState(step1Data.name || '');
+  const [age, setAge] = useState(Number(step1Data.age) || 18);
   const [focused, setFocused] = useState(false);
-
   const [error, setError] = useState('');
+  const hasEditedRef = useRef(false);
 
-  /* ─────────────────────────────
-     Animations
-  ───────────────────────────── */
+  // Sync once if AsyncStorage finishes loading after initial mount
+  useEffect(() => {
+    if (!surveyLoading && !hasEditedRef.current) {
+      if (step1Data.name) setName(step1Data.name);
+      if (step1Data.age) setAge(Number(step1Data.age));
+    }
+  }, [surveyLoading, step1Data.name, step1Data.age]);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const translateAnim = useRef(
-    new Animated.Value(20)
-  ).current;
+  const translateAnim = useRef(new Animated.Value(20)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 700,
+        duration: 500,
         useNativeDriver: true,
       }),
-
       Animated.spring(translateAnim, {
         toValue: 0,
-        tension: 40,
-        friction: 8,
+        tension: 45,
+        friction: 9,
         useNativeDriver: true,
       }),
     ]).start();
-  }, []);
+  }, [fadeAnim, translateAnim]);
 
-  /* ─────────────────────────────
-     Validation
-  ───────────────────────────── */
-
-  const handleContinue = useCallback(async () => {
-    Keyboard.dismiss();
+  const handleContinue = useCallback(() => {
+    if (Platform.OS !== 'web') Keyboard.dismiss();
 
     if (name.trim().length < 2) {
-      setError(
-        'Please enter your name'
-      );
-
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Error
-      );
-
+      setError('Please enter your name (at least 2 characters)');
+      safeNotify(Haptics.NotificationFeedbackType.Error);
       return;
     }
 
-    Haptics.notificationAsync(
-      Haptics.NotificationFeedbackType.Success
-    );
+    safeNotify(Haptics.NotificationFeedbackType.Success);
 
-    setStep1Data({
-      ...step1Data,
+    setStep1Data((prev) => ({
+      ...prev,
       name: name.trim(),
-      age,
-    });
+      age: Number(age),
+    }));
 
     router.push('/SurveyGender');
-  }, [name, age]);
+  }, [name, age, setStep1Data, router]);
 
   const handleNameChange = useCallback(
     (text) => {
+      hasEditedRef.current = true;
       setName(text);
-
       if (error) setError('');
     },
     [error]
   );
 
+  const handleAgeChange = useCallback((nextAge) => {
+    hasEditedRef.current = true;
+    setAge(nextAge);
+  }, []);
+
+  const stepAge = useCallback(
+    (delta) => {
+      hasEditedRef.current = true;
+      setAge((prev) => Math.min(MAX_AGE, Math.max(MIN_AGE, prev + delta)));
+      safeHaptic(Haptics.ImpactFeedbackStyle.Light);
+    },
+    []
+  );
+
   const progressWidth = useMemo(() => '25%', []);
 
   return (
-    <TouchableWithoutFeedback
-      onPress={Keyboard.dismiss}
-    >
-      <SafeAreaView style={styles.container}>
-        <LinearGradient
-          colors={[
-            '#000000',
-            '#050505',
-            '#090909',
-          ]}
-          style={StyleSheet.absoluteFillObject}
-        />
+    <SafeAreaView style={styles.container}>
+      <LinearGradient
+        colors={['#000000', '#050505', '#090909']}
+        style={StyleSheet.absoluteFillObject}
+      />
 
-        <KeyboardAvoidingView
-          behavior={
-            Platform.OS === 'ios'
-              ? 'padding'
-              : 'height'
-          }
-          style={{ flex: 1 }}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
           <Animated.View
             style={[
               styles.content,
               {
                 opacity: fadeAnim,
-                transform: [
-                  {
-                    translateY: translateAnim,
-                  },
-                ],
+                transform: [{ translateY: translateAnim }],
               },
             ]}
           >
-
             {/* Header */}
             <View style={styles.header}>
-              <Text style={styles.stepText}>
-                Step 1 of 4
-              </Text>
-
+              <Text style={styles.stepText}>Step 1 of 4</Text>
               <View style={styles.progressTrack}>
-                <Animated.View
-                  style={[
-                    styles.progressFill,
-                    { width: progressWidth },
-                  ]}
-                />
+                <View style={[styles.progressFill, { width: progressWidth }]} />
               </View>
             </View>
 
             {/* Title */}
             <View style={styles.hero}>
               <Text style={styles.title}>
-                {name
-                  ? `Nice to meet you, ${name}`
+                {name.trim()
+                  ? `Nice to meet you, ${name.trim()}`
                   : 'Tell us about yourself'}
               </Text>
-
               <Text style={styles.subtitle}>
-                We’ll personalize your
-                experience based on your profile.
+                We&apos;ll personalize your experience based on your profile.
               </Text>
             </View>
 
             {/* Name */}
             <View style={styles.section}>
-              <Text style={styles.label}>
-                YOUR NAME
-              </Text>
-
+              <Text style={styles.label}>YOUR NAME</Text>
               <TextInput
                 value={name}
                 onChangeText={handleNameChange}
@@ -397,30 +466,44 @@ const SurveyNameAge = () => {
                   focused && styles.inputFocused,
                   error && styles.inputError,
                 ]}
+                editable
                 autoCapitalize="words"
+                autoCorrect={false}
                 returnKeyType="done"
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
+                onSubmitEditing={handleContinue}
               />
-
-              {!!error && (
-                <Text style={styles.errorText}>
-                  {error}
-                </Text>
-              )}
+              {!!error && <Text style={styles.errorText}>{error}</Text>}
             </View>
 
             {/* Age */}
             <View style={styles.section}>
-              <Text style={styles.label}>
-                YOUR AGE
-              </Text>
+              <View style={styles.ageHeaderRow}>
+                <Text style={[styles.label, { marginBottom: 0 }]}>YOUR AGE</Text>
+                <View style={styles.ageStepper}>
+                  <TouchableOpacity
+                    onPress={() => stepAge(-1)}
+                    style={styles.stepBtn}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.stepBtnText}>−</Text>
+                  </TouchableOpacity>
+                  <View style={styles.agePill}>
+                    <Text style={styles.agePillText}>{age} yrs</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => stepAge(1)}
+                    style={styles.stepBtn}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.stepBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
 
               <View style={styles.ageCard}>
-                <WheelPicker
-                  value={age}
-                  onChange={setAge}
-                />
+                <WheelPicker value={age} onChange={handleAgeChange} />
               </View>
             </View>
 
@@ -432,23 +515,17 @@ const SurveyNameAge = () => {
                 onPress={handleContinue}
               >
                 <LinearGradient
-                  colors={[
-                    '#FFFFFF',
-                    '#F2F2F2',
-                  ]}
+                  colors={['#FFFFFF', '#F2F2F2']}
                   style={styles.buttonGradient}
                 >
-                  <Text style={styles.buttonText}>
-                    Continue
-                  </Text>
+                  <Text style={styles.buttonText}>Continue</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
-
           </Animated.View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </TouchableWithoutFeedback>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 
@@ -462,52 +539,40 @@ const wheel = StyleSheet.create({
   container: {
     height: PICKER_HEIGHT,
     overflow: 'hidden',
+    position: 'relative',
   },
-
   itemContainer: {
     height: ITEM_HEIGHT,
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   ageText: {
-    fontSize: 34,
-    letterSpacing: -1.5,
+    fontSize: 32,
+    letterSpacing: -1,
+    ...(Platform.OS === 'web' ? { userSelect: 'none', cursor: 'pointer' } : {}),
   },
-
   selectionBand: {
     position: 'absolute',
-    top:
-      PICKER_HEIGHT / 2 -
-      ITEM_HEIGHT / 2,
-
+    top: PICKER_HEIGHT / 2 - ITEM_HEIGHT / 2,
     left: 12,
     right: 12,
     height: ITEM_HEIGHT,
-
-    borderRadius: 22,
-
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor:
-      'rgba(255,255,255,0.08)',
-
+    borderColor: 'rgba(255,255,255,0.14)',
     zIndex: 10,
-
     overflow: 'hidden',
   },
-
   fade: {
     position: 'absolute',
     left: 0,
     right: 0,
-    height: 90,
+    height: 76,
     zIndex: 20,
   },
-
   fadeTop: {
     top: 0,
   },
-
   fadeBottom: {
     bottom: 0,
   },
@@ -522,155 +587,153 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
   },
-
+  scrollContent: {
+    flexGrow: 1,
+  },
   content: {
     flex: 1,
     paddingHorizontal: 24,
     paddingTop: 28,
     paddingBottom: 24,
   },
-
   header: {
-    marginBottom: 54,
+    marginBottom: 32,
   },
-
   stepText: {
     color: '#777',
     fontSize: 13,
     fontWeight: '700',
-    marginBottom: 14,
+    marginBottom: 12,
     letterSpacing: 0.3,
   },
-
   progressTrack: {
-    width: width * 0.34,
+    width: Math.min(width * 0.34, 160),
     height: 5,
     backgroundColor: '#151515',
     borderRadius: 999,
     overflow: 'hidden',
   },
-
   progressFill: {
     height: '100%',
     backgroundColor: '#FFFFFF',
     borderRadius: 999,
   },
-
   hero: {
-    marginBottom: 42,
+    marginBottom: 28,
   },
-
   title: {
     color: '#FFFFFF',
-    fontSize: 42,
-    lineHeight: 46,
+    fontSize: 36,
+    lineHeight: 42,
     fontWeight: '900',
-    letterSpacing: -2,
-    marginBottom: 14,
+    letterSpacing: -1.2,
+    marginBottom: 10,
   },
-
   subtitle: {
     color: '#8E8E93',
-    fontSize: 17,
-    lineHeight: 26,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '500',
   },
-
   section: {
-    marginBottom: 34,
+    marginBottom: 26,
   },
-
   label: {
     color: '#7A7A7A',
     fontSize: 12,
     fontWeight: '800',
-    marginBottom: 14,
+    marginBottom: 12,
     letterSpacing: 1.5,
   },
-
   input: {
-    backgroundColor:
-      'rgba(255,255,255,0.04)',
-
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor:
-      'rgba(255,255,255,0.08)',
-
-    borderRadius: 22,
-
-    paddingHorizontal: 22,
-    paddingVertical: 20,
-
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 18,
+    paddingHorizontal: 20,
+    paddingVertical: 17,
     color: '#FFFFFF',
-
     fontSize: 18,
     fontWeight: '600',
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
   },
-
   inputFocused: {
-    borderColor:
-      'rgba(255,255,255,0.22)',
-
-    shadowColor: '#FFFFFF',
-
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-
-    shadowOffset: {
-      width: 0,
-      height: 0,
-    },
+    borderColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: 'rgba(255,255,255,0.09)',
   },
-
   inputError: {
     borderColor: '#FF453A',
   },
-
   errorText: {
     color: '#FF453A',
-    marginTop: 10,
+    marginTop: 8,
     fontSize: 13,
     fontWeight: '600',
   },
-
-  ageCard: {
-    backgroundColor:
-      'rgba(255,255,255,0.03)',
-
-    borderRadius: 28,
-
+  ageHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  ageStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stepBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1,
-    borderColor:
-      'rgba(255,255,255,0.06)',
-
+    borderColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBtnText: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  agePill: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  agePillText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  ageCard: {
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     overflow: 'hidden',
   },
-
   footer: {
     marginTop: 'auto',
+    paddingTop: 8,
   },
-
   button: {
-    borderRadius: 22,
-
+    borderRadius: 20,
     shadowColor: '#FFFFFF',
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-
-    shadowOffset: {
-      width: 0,
-      height: 8,
-    },
-
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
-
   buttonGradient: {
-    paddingVertical: 20,
-    borderRadius: 22,
+    paddingVertical: 18,
+    borderRadius: 20,
     alignItems: 'center',
   },
-
   buttonText: {
     color: '#000000',
     fontSize: 17,

@@ -1,82 +1,26 @@
-import { Platform } from "react-native";
-import { auth } from "../config/firebase";
+import { localBackend } from "./localBackend";
 
-function resolveApiBaseUrl() {
-  const configured = process.env.EXPO_PUBLIC_API_URL || "http://10.0.2.2:5000";
-  if (Platform.OS === "web" && configured.includes("10.0.2.2")) {
-    const host = typeof window !== "undefined" && window.location?.hostname ? window.location.hostname : "localhost";
-    return configured.replace("10.0.2.2", host);
-  }
-  return configured;
-}
-
-const API_BASE_URL = resolveApiBaseUrl();
-
-async function fetchWithAuth(endpoint, options = {}) {
-  const user = auth.currentUser;
-  let token = "";
-  if (user) {
-    token = await user.getIdToken();
-  }
-
-  const defaultHeaders = {
-    "Content-Type": "application/json",
-  };
-
-  if (token) {
-    defaultHeaders.Authorization = `Bearer ${token}`;
-  }
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      ...defaultHeaders,
-      ...options.headers,
-    },
-  });
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || "API request failed");
-  }
-
-  return data;
-}
-
+/**
+ * Self-contained client-side API adapter.
+ * All routes run locally via localBackend (trained ONNX/TS model + Firestore offline cache + AsyncStorage)
+ * with zero separate backend server dependency.
+ */
 export const api = {
   // User
-  getUserStatus: () => fetchWithAuth("/api/user/status"),
-  getAnalytics: () => fetchWithAuth("/api/user/analytics"),
+  getUserStatus: () => localBackend.getUserStatus(),
+  getAnalytics: () => localBackend.getAnalytics(),
 
-  // Analysis (local ONNX model)
-  analyzeHair: (data) => fetchWithAuth("/api/analysis/analyze-hair", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
-  generateWeeklySnapshot: (weekEndDay) => fetchWithAuth("/api/analysis/weekly-snapshot", {
-    method: "POST",
-    body: JSON.stringify({ weekEndDay }),
-  }),
+  // Analysis (local HairMaxxing-LocalNet-v1 model)
+  analyzeHair: (data) => localBackend.analyzeHair(data),
+  generateWeeklySnapshot: (weekEndDay) => localBackend.generateWeeklySnapshot(weekEndDay),
 
   // Progress
-  updateDailyProgress: (data) => fetchWithAuth("/api/progress/update", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
+  updateDailyProgress: (data) => localBackend.updateDailyProgress(data),
 
-  // Photo (local backend storage, Spark-free)
-  uploadMilestonePhoto: (data) => fetchWithAuth("/api/photo/upload-milestone", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
+  // Photo (local offline-capable storage + local CV/ML evaluation)
+  uploadMilestonePhoto: (data) => localBackend.uploadMilestonePhoto(data),
 
   // Subscription
-  demoPurchase: (planId, transactionId) => fetchWithAuth("/api/subscription/demo-purchase", {
-    method: "POST",
-    body: JSON.stringify({ planId, transactionId }),
-  }),
-  restorePurchase: () => fetchWithAuth("/api/subscription/restore", {
-    method: "POST",
-  }),
+  demoPurchase: (planId, transactionId) => localBackend.demoPurchase(planId, transactionId),
+  restorePurchase: () => localBackend.restorePurchase(),
 };

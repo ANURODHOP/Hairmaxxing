@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
 
 import { uploadMilestonePhoto } from '../components/callables';
 import {
@@ -343,6 +344,12 @@ export default function DailyTaskScreen() {
 
   const handleWashDayPress = useCallback(async () => {
     if (!isEditable) return;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(`${getWashDayButtonText()}\n\nMark scalp washing as complete for today?`)) {
+        toggleTask('washDay');
+      }
+      return;
+    }
     Alert.alert(getWashDayButtonText(), 'Mark scalp washing as complete for today?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Confirm', onPress: () => toggleTask('washDay') },
@@ -351,9 +358,41 @@ export default function DailyTaskScreen() {
 
   const handleWeeklyPhotoPress = useCallback(async () => {
     if (!isEditable) return;
+    if (Platform.OS === 'web') {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.7,
+        base64: true,
+      });
+      const asset = res.assets?.[0];
+      const payload = asset?.base64 || asset?.uri;
+      if (!res.canceled && payload) {
+        setWeeklyPhotoUploading(true);
+        try {
+          const result = await uploadMilestonePhoto({
+            imageBase64: payload,
+            currentDay,
+            mimeType: asset?.mimeType ?? 'image/jpeg',
+          });
+          const metric = (result as any).data?.improvementMetric ?? 'Weekly photo saved!';
+          await AsyncStorage.setItem(`day_${currentDay}_weekly_photo_result`, metric);
+          const newTasks = { ...tasks, weeklyPhotoUpload: true };
+          setTasks(newTasks);
+          const nowAllDone = areRequiredTasksCompleted(currentDay, newTasks, hairProblems);
+          await saveProgress(newTasks);
+          if (nowAllDone) { setDayComplete(true); await cancelAllReminders(); }
+        } catch (e) {
+          handleUploadError(e, 'Weekly photo');
+        } finally {
+          setWeeklyPhotoUploading(false);
+        }
+      }
+      return;
+    }
     setCameraCaptureType('weekly');
     setCameraVisible(true);
-  }, [isEditable]);
+  }, [isEditable, currentDay, tasks, hairProblems, saveProgress, cancelAllReminders]);
 
   const handleMilestoneUpload = async () => {
     setCameraCaptureType('milestone');

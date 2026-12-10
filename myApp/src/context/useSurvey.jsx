@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../config/firebase";
+import { isOfflineGuestMode } from "../services/localBackend";
 
 const SurveyContext = createContext();
 
@@ -102,31 +103,42 @@ export const SurveyProvider = ({ children }) => {
   const saveAllDataToFirebase = async () => {
     try {
       const user = auth.currentUser;
-      if (!user) throw new Error("User not logged in");
+      const guestMode = !user && (await isOfflineGuestMode());
+      if (!user && !guestMode) throw new Error("User not logged in");
 
-      await setDoc(
-        doc(db, "users", user.uid),
-        {
-          email: user.email,
-          name: user.displayName,
-
-          step1: step1Data,
-          step3: step3Data,
-
-          // step4 WITHOUT images — save hairProblems array
-          step4: {
-            hairProblems: step4Data.hairProblems ?? (step4Data.hairProblem ? [step4Data.hairProblem] : []),
-            problemDuration: step4Data.problemDuration,
-          },
-
-          createdAt: new Date(),
+      const payload = {
+        email: user?.email || null,
+        name: user?.displayName || step1Data.name || "Guest",
+        step1: step1Data,
+        step3: step3Data,
+        step4: {
+          hairProblem: step4Data.hairProblem || step4Data.hairProblems?.[0] || "",
+          hairProblems:
+            step4Data.hairProblems ??
+            (step4Data.hairProblem ? [step4Data.hairProblem] : []),
+          problemDuration: step4Data.problemDuration,
         },
-        { merge: true }
+        createdAt: new Date().toISOString(),
+      };
+
+      const uid = user ? user.uid : "offline_guest";
+      const existingRaw = await AsyncStorage.getItem(`@hairmaxxing_user_doc_${uid}`);
+      const existing = existingRaw ? JSON.parse(existingRaw) : {};
+      await AsyncStorage.setItem(
+        `@hairmaxxing_user_doc_${uid}`,
+        JSON.stringify({ ...existing, ...payload, uid })
       );
+
+      if (user) {
+        try {
+          await setDoc(doc(db, "users", user.uid), payload, { merge: true });
+        } catch (firestoreErr) {
+          console.warn("Firestore survey save queued/offline:", firestoreErr);
+        }
+      }
 
       console.log("Survey saved ✅");
       return true;
-
     } catch (error) {
       console.error("Error saving survey:", error);
       throw error;

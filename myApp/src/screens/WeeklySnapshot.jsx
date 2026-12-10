@@ -87,15 +87,21 @@ export default function WeeklySnapshotScreen() {
 
   useEffect(() => {
     const fetchSnapshot = async () => {
-      if (!auth.currentUser) return;
       try {
-        const docRef = doc(db, 'users', auth.currentUser.uid, 'weeklySnapshots', `week_${weekEndDay}`);
-        const snap = await getDoc(docRef);
-
         let rawText = '';
-        if (snap.exists() && snap.data().snapshotText) {
-          rawText = snap.data().snapshotText;
-        } else {
+        if (auth.currentUser) {
+          try {
+            const docRef = doc(db, 'users', auth.currentUser.uid, 'weeklySnapshots', `week_${weekEndDay}`);
+            const snap = await getDoc(docRef);
+            if (snap.exists() && snap.data().snapshotText) {
+              rawText = snap.data().snapshotText;
+            }
+          } catch {
+            // Fall through to local generator if offline
+          }
+        }
+
+        if (!rawText) {
           const res = await generateWeeklySnapshot({ weekEndDay: Number(weekEndDay) });
           rawText = res.data.text;
         }
@@ -104,7 +110,7 @@ export default function WeeklySnapshotScreen() {
         setSections(parsed);
       } catch (e) {
         console.error('Snapshot fetch error:', e);
-        setError('Could not load your weekly review. Ensure you have an active internet connection.');
+        setError('Could not load your weekly review.');
       } finally {
         setIsLoading(false);
       }

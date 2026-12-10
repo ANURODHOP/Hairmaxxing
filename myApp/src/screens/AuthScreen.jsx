@@ -16,7 +16,15 @@ import { hasPremiumAccess } from '../services/revenuecat';
 
 const AuthScreen = () => {
   const router = useRouter();
-  const { user, loading: authLoading, isNewUser, hasCompletedSurvey, cachedUserData, loginWithGoogle } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    isNewUser,
+    hasCompletedSurvey,
+    cachedUserData,
+    loginWithGoogle,
+    continueOffline,
+  } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [navigating, setNavigating] = useState(false);
@@ -30,9 +38,9 @@ const AuthScreen = () => {
       duration: 400,
       useNativeDriver: true,
     }).start();
-  }, []);
+  }, [fadeAnim]);
 
-  // ── After sign-in: route user to the correct screen ──
+  // After sign-in or offline guest selection: route user to the right screen
   useEffect(() => {
     if (!user) return;
     if (authLoading) return;
@@ -41,16 +49,9 @@ const AuthScreen = () => {
 
     setNavigating(true);
 
-    if (isNewUser) {
-      router.replace('/SurveyNameAge');
-      return;
-    }
-
     if (hasCompletedSurvey) {
       const hasAnalysis = !!(cachedUserData?.presentData);
-
       if (hasAnalysis) {
-        // Check premium status via RevenueCat
         hasPremiumAccess()
           .then((isPremium) => {
             if (isPremium) {
@@ -68,34 +69,47 @@ const AuthScreen = () => {
       return;
     }
 
-    // Completed no survey yet
+    if (isNewUser) {
+      router.replace('/SurveyNameAge');
+      return;
+    }
+
     router.replace('/SurveyNameAge');
-  }, [user, authLoading, isNewUser, hasCompletedSurvey, cachedUserData]);
+  }, [user, authLoading, isNewUser, hasCompletedSurvey, cachedUserData, navigating, router]);
 
   const handleGoogleLogin = async () => {
     setLoading(true);
     setError('');
 
     try {
-      const success = await loginWithGoogle();
-
-      if (!success) {
-        setError('Login failed. Please try again.');
+      const result = await loginWithGoogle();
+      if (!result?.ok) {
+        setError(result?.error || 'Login failed. Please try again or Continue Offline.');
         setLoading(false);
       }
-      // If success=true, the useEffect above will handle navigation
     } catch (err) {
       console.error(err);
-      setError('An error occurred. Please try again.');
+      setError('An error occurred. You can also Continue Offline.');
       setLoading(false);
     }
   };
 
-  const handleAppleLogin = async () => {
-    setError('Apple Sign In is coming soon.');
+  const handleContinueOffline = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      await continueOffline();
+    } catch (err) {
+      console.error(err);
+      setError('Could not start offline mode.');
+      setLoading(false);
+    }
   };
 
-  // Show full-screen loader while auth resolves after sign-in
+  const handleAppleLogin = () => {
+    setError('Apple Sign In is coming soon. Use Google or Continue Offline.');
+  };
+
   if (navigating || (user && authLoading)) {
     return (
       <View style={styles.loadingContainer}>
@@ -111,25 +125,22 @@ const AuthScreen = () => {
       <StatusBar barStyle="light-content" />
 
       <Animated.View style={[styles.content, { opacity: fadeAnim }]}>
-        {/* HEADER */}
         <View style={styles.header}>
           <View style={styles.logoCircle}>
             <Text style={styles.logoIcon}>✦</Text>
           </View>
           <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>
-            Sign in to access your personalized hair analysis and daily plan.
+            Sign in to sync your personalized hair analysis, or continue offline locally.
           </Text>
         </View>
 
-        {/* ERROR */}
         {error ? (
           <View style={styles.errorContainer}>
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
 
-        {/* GOOGLE BUTTON */}
         <TouchableOpacity
           style={styles.googleButton}
           onPress={handleGoogleLogin}
@@ -151,7 +162,21 @@ const AuthScreen = () => {
           )}
         </TouchableOpacity>
 
-        {/* APPLE BUTTON */}
+        <TouchableOpacity
+          style={styles.offlineButton}
+          onPress={handleContinueOffline}
+          disabled={loading}
+          activeOpacity={0.88}
+        >
+          <Ionicons
+            name="cloud-offline-outline"
+            size={20}
+            color="#8BC34A"
+            style={styles.appleLogo}
+          />
+          <Text style={styles.offlineText}>Continue Offline</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity
           style={styles.appleButton}
           onPress={handleAppleLogin}
@@ -167,7 +192,6 @@ const AuthScreen = () => {
           <Text style={styles.appleText}>Continue with Apple</Text>
         </TouchableOpacity>
 
-        {/* CANCEL */}
         <TouchableOpacity
           style={styles.cancelContainer}
           onPress={() => router.back()}
@@ -191,7 +215,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0a0a0f',
   },
-
   loadingContainer: {
     flex: 1,
     backgroundColor: '#0a0a0f',
@@ -199,24 +222,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
-
   loadingText: {
     color: '#8BC34A',
     fontSize: 15,
     fontWeight: '600',
   },
-
   content: {
     flex: 1,
     justifyContent: 'center',
     paddingHorizontal: 28,
   },
-
   header: {
     alignItems: 'center',
     marginBottom: 40,
   },
-
   logoCircle: {
     width: 64,
     height: 64,
@@ -228,12 +247,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 20,
   },
-
   logoIcon: {
     color: '#8BC34A',
     fontSize: 28,
   },
-
   title: {
     fontSize: 30,
     fontWeight: '800',
@@ -242,7 +259,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     letterSpacing: 0.3,
   },
-
   subtitle: {
     fontSize: 15,
     lineHeight: 24,
@@ -250,7 +266,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 10,
   },
-
   errorContainer: {
     backgroundColor: 'rgba(255,69,58,0.1)',
     borderRadius: 12,
@@ -259,14 +274,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,69,58,0.3)',
   },
-
   errorText: {
     color: '#ff453a',
     textAlign: 'center',
     fontSize: 14,
     fontWeight: '500',
   },
-
   googleButton: {
     height: 60,
     backgroundColor: '#fff',
@@ -281,21 +294,35 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-
   googleLogo: {
     position: 'absolute',
     left: 22,
   },
-
   googleText: {
     color: '#111',
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.2,
   },
-
+  offlineButton: {
+    height: 58,
+    backgroundColor: 'rgba(139,195,74,0.12)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(139,195,74,0.35)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  offlineText: {
+    color: '#8BC34A',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
   appleButton: {
-    height: 60,
+    height: 58,
     backgroundColor: '#171717',
     borderRadius: 18,
     borderWidth: 1,
@@ -303,32 +330,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
-
   appleLogo: {
     position: 'absolute',
     left: 22,
   },
-
   appleText: {
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.2,
   },
-
   cancelContainer: {
     alignItems: 'center',
     paddingVertical: 12,
   },
-
   cancelText: {
     color: '#666',
     fontSize: 15,
     fontWeight: '500',
   },
-
   termsText: {
     color: '#444',
     fontSize: 12,

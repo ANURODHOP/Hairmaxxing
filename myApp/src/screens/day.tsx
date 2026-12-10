@@ -479,9 +479,8 @@ const CurrentPulse: React.FC<CurrentPulseProps> = ({ x, y }) => {
     <View
       style={[
         styles.pulseAnchor,
-        { left: x - baseSize / 2, top: y - baseSize / 2, width: baseSize, height: baseSize },
+        { left: x - baseSize / 2, top: y - baseSize / 2, width: baseSize, height: baseSize, pointerEvents: 'none' },
       ]}
-      pointerEvents="none"
     >
       <Animated.View
         style={[styles.pulseRing, { width: baseSize, height: baseSize, opacity: o1, transform: [{ scale: s1 }] }]}
@@ -544,36 +543,46 @@ const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDism
   }, [visible]);
 
   const handleUpload = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Please allow photo access to continue.');
-      return;
+    if (Platform.OS !== 'web') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Required', 'Please allow photo access to continue.');
+        return;
+      }
     }
 
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
+      allowsEditing: Platform.OS !== 'web',
       quality: 0.7,
       base64: true,
     });
 
-    if (res.canceled || !res.assets?.[0]?.base64) return;
+    const asset = res.assets?.[0];
+    const imagePayload = asset?.base64 || asset?.uri;
+    if (res.canceled || !imagePayload) return;
 
     setUploading(true);
     try {
       const callRes = await uploadMilestonePhoto({
-        imageBase64: res.assets[0].base64,
+        imageBase64: imagePayload,
         currentDay: day,
-        mimeType: res.assets[0].mimeType ?? 'image/jpeg',
+        mimeType: asset?.mimeType ?? 'image/jpeg',
       });
       const metric = (callRes as any).data?.improvementMetric ?? `Day ${day} photo saved!`;
       setResult(metric);
     } catch (e: any) {
-      Alert.alert(
-        'Upload Failed',
-        e?.message || 'Could not upload photo. Please make sure the backend server is running and try again.',
-        [{ text: 'Continue Anyway', onPress: onDismiss }]
-      );
+      const msg = e?.message || 'Could not upload photo. Please try again.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(`Upload Failed: ${msg}`);
+        onDismiss();
+      } else {
+        Alert.alert(
+          'Upload Failed',
+          msg,
+          [{ text: 'Continue Anyway', onPress: onDismiss }]
+        );
+      }
     } finally {
       setUploading(false);
     }
@@ -721,7 +730,12 @@ export default function DayProgressScreen() {
   const handleNodePress = useCallback((day: number) => {
     const status = nodeStatus(day, totalDays);
     if (status === 'locked') {
-      Alert.alert('🔒 Locked', `Complete Day ${day - 1} first to unlock this day.`);
+      const msg = `Complete Day ${day - 1} first to unlock this day.`;
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(`Locked: ${msg}`);
+      } else {
+        Alert.alert('🔒 Locked', msg);
+      }
       return;
     }
     // Only the current day is editable; past completed days are view-only
@@ -743,13 +757,18 @@ export default function DayProgressScreen() {
 
       {/* ── Header ── */}
       <View style={styles.header}>
-        <View>
-          <View style={styles.headerTop}>
-            <Text style={styles.brand}>HAIRMAXXING</Text>
-            <View style={styles.brandDot} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={12} style={{ paddingVertical: 6, paddingRight: 6 }}>
+            <Text style={{ color: '#4ade80', fontSize: 18, fontWeight: '700' }}>←</Text>
+          </TouchableOpacity>
+          <View>
+            <View style={styles.headerTop}>
+              <Text style={styles.brand}>HAIRMAXXING</Text>
+              <View style={styles.brandDot} />
+            </View>
+            <Text style={styles.title}>Month {month}</Text>
+            <Text style={styles.subtitle}>{phase}</Text>
           </View>
-          <Text style={styles.title}>Month {month}</Text>
-          <Text style={styles.subtitle}>{phase}</Text>
         </View>
       </View>
 
@@ -762,7 +781,7 @@ export default function DayProgressScreen() {
       >
         <View style={{ width: W, height: MAP_HEIGHT }}>
           {/* SVG: background + ribbon paths + node circles */}
-          <Svg width={W} height={MAP_HEIGHT} style={StyleSheet.absoluteFill}>
+          <Svg width={W} height={MAP_HEIGHT} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
             <MapBackground />
             {segPaths.map((s, i) => (
               <Segment key={`s${i}`} d={s.d} status={segStatus(s.fromDay, s.toDay, totalDays)} />
@@ -777,6 +796,9 @@ export default function DayProgressScreen() {
             {nodes[29] && <FlagIcon x={nodes[29].x + 35} y={nodes[29].y + 10} type="finish" />}
           </Svg>
 
+          {/* Overlay: current-node pulse (rendered behind tappable nodes) */}
+          {curNode && <CurrentPulse x={curNode.x} y={curNode.y} />}
+
           {/* Overlay: day numbers — tappable */}
           {nodes.map(({ x, y, day }) => {
             const s     = nodeStatus(day, totalDays);
@@ -784,6 +806,7 @@ export default function DayProgressScreen() {
             return (
               <TouchableOpacity
                 key={`t${day}`}
+                testID={`day-node-${day}`}
                 style={[
                   styles.numWrap,
                   { left: x - sz, top: y - sz, width: sz * 2, height: sz * 2 },
@@ -805,9 +828,6 @@ export default function DayProgressScreen() {
               </TouchableOpacity>
             );
           })}
-
-          {/* Overlay: current-node pulse */}
-          {curNode && <CurrentPulse x={curNode.x} y={curNode.y} />}
         </View>
       </ScrollView>
 

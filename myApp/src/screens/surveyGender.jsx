@@ -93,7 +93,7 @@ const SurveyGender = () => {
 
   const handleNext = () => {
     if (!selectedGender) return;
-    setStep1Data({ ...step1Data, gender: selectedGender });
+    setStep1Data((prev) => ({ ...prev, gender: selectedGender }));
     router.push('/surveyWeightHeight');
   };
 
@@ -101,8 +101,10 @@ const SurveyGender = () => {
     <SafeAreaView style={styles.container}>
       {/* BASE SELECTION VIEW */}
       <Animated.View
-        style={[styles.contentWrapper, { opacity: baseOpacity }]}
-        pointerEvents={selectedGender ? 'none' : 'auto'}
+        style={[
+          styles.contentWrapper,
+          { opacity: baseOpacity, pointerEvents: selectedGender ? 'none' : 'auto' },
+        ]}
       >
         <View style={styles.progressContainer}>
           <View style={styles.progressSegments}>

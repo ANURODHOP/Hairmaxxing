@@ -15,6 +15,7 @@ import {
   Animated,
   Easing,
   StatusBar,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -43,16 +44,34 @@ const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
 export default function SurveyWeightHeight() {
   const router = useRouter();
-   const { step3Data, updateStep3 } = useSurvey(); 
+  const { step3Data, updateStep3, surveyLoading } = useSurvey(); 
 
   // Initialize state from context if available, or default
-  const [weightKg, setWeightKg] = useState(step3Data.weightKg);
-  const [heightCm, setHeightCm] = useState(step3Data.heightCm);
+  const [weightKg, setWeightKg] = useState(Number(step3Data.weightKg) || 70);
+  const [heightCm, setHeightCm] = useState(Number(step3Data.heightCm) || 175);
 
   const [weightUnit, setWeightUnit] = useState('kg');
   const [heightUnit, setHeightUnit] = useState('cm');
   const [isWeightModalVisible, setWeightModalVisible] = useState(false);
   const [isHeightModalVisible, setHeightModalVisible] = useState(false);
+  const [pickerHeight, setPickerHeight] = useState(ITEM_HEIGHT * VISIBLE_ITEMS);
+  const hasEditedRef = useRef(false);
+  const weightSnapTimerRef = useRef(null);
+  const heightSnapTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!surveyLoading && !hasEditedRef.current) {
+      if (step3Data.weightKg) setWeightKg(Number(step3Data.weightKg));
+      if (step3Data.heightCm) setHeightCm(Number(step3Data.heightCm));
+    }
+  }, [surveyLoading, step3Data.weightKg, step3Data.heightCm]);
+
+  useEffect(() => {
+    return () => {
+      if (weightSnapTimerRef.current) clearTimeout(weightSnapTimerRef.current);
+      if (heightSnapTimerRef.current) clearTimeout(heightSnapTimerRef.current);
+    };
+  }, []);
 
   // --- Animated Values ---
   const weightScaleAnim = useRef(new Animated.Value(1)).current;
@@ -99,15 +118,15 @@ export default function SurveyWeightHeight() {
         }),
       ]).start();
       
-      // Scroll to correct position
+      // Scroll to correct position reliably via offset
       setTimeout(() => {
         if (isWeightModalVisible) {
           const index = weightUnit === 'kg' 
-            ? KG_RANGE.indexOf(weightKg) 
+            ? KG_RANGE.indexOf(Math.round(weightKg)) 
             : LB_RANGE.indexOf(weightLb);
-          weightListRef.current?.scrollToIndex({ 
-            index: Math.max(0, index), 
-            animated: true 
+          weightListRef.current?.scrollToOffset({ 
+            offset: Math.max(0, index) * ITEM_HEIGHT, 
+            animated: false 
           });
         } else {
           let index = 0;
@@ -116,14 +135,14 @@ export default function SurveyWeightHeight() {
               item => item.ft === displayHeightFt && item.in === displayHeightIn
             );
           } else {
-            index = CM_RANGE.indexOf(heightCm);
+            index = CM_RANGE.indexOf(Math.round(heightCm));
           }
-          heightListRef.current?.scrollToIndex({ 
-            index: Math.max(0, index), 
-            animated: true 
+          heightListRef.current?.scrollToOffset({ 
+            offset: Math.max(0, index) * ITEM_HEIGHT, 
+            animated: false 
           });
         }
-      }, 100);
+      }, 60);
     } else {
       Animated.parallel([
         Animated.timing(modalSlideAnim, {
@@ -173,33 +192,71 @@ export default function SurveyWeightHeight() {
     setHeightModalVisible(false);
   };
 
+  const applyWeightIndex = useCallback((index) => {
+    const data = weightUnit === 'kg' ? KG_RANGE : LB_RANGE;
+    const clampedIdx = Math.min(data.length - 1, Math.max(0, index));
+    const val = data[clampedIdx];
+    hasEditedRef.current = true;
+    if (weightUnit === 'kg') setWeightKg(val);
+    else setWeightKg(Math.round(val / 2.20462));
+    return clampedIdx;
+  }, [weightUnit]);
+
+  const applyHeightIndex = useCallback((index) => {
+    const data = heightUnit === 'cm' ? CM_RANGE : FT_IN_RANGE;
+    const clampedIdx = Math.min(data.length - 1, Math.max(0, index));
+    if (heightUnit === 'cm') {
+      hasEditedRef.current = true;
+      setHeightCm(data[clampedIdx]);
+    } else {
+      const item = data[clampedIdx];
+      hasEditedRef.current = true;
+      setHeightCm(Math.round(((item.ft * 12) + item.in) * 2.54));
+    }
+    return clampedIdx;
+  }, [heightUnit]);
+
   const handleWeightScroll = useCallback((e) => {
     const y = e.nativeEvent.contentOffset.y;
-    const index = Math.round(y / ITEM_HEIGHT);
-    const data = weightUnit === 'kg' ? KG_RANGE : LB_RANGE;
-    
-    if (data[index] !== undefined) {
-      const val = data[index];
-      if (weightUnit === 'kg') setWeightKg(val);
-      else setWeightKg(Math.round(val / 2.20462));
+    const idx = Math.round(y / ITEM_HEIGHT);
+    applyWeightIndex(idx);
+
+    if (Platform.OS === 'web') {
+      if (weightSnapTimerRef.current) clearTimeout(weightSnapTimerRef.current);
+      weightSnapTimerRef.current = setTimeout(() => {
+        const targetIdx = applyWeightIndex(Math.round(y / ITEM_HEIGHT));
+        if (Math.abs(y - targetIdx * ITEM_HEIGHT) > 1.5) {
+          weightListRef.current?.scrollToOffset({ offset: targetIdx * ITEM_HEIGHT, animated: true });
+        }
+      }, 120);
     }
-  }, [weightUnit]);
+  }, [applyWeightIndex]);
 
   const handleHeightScroll = useCallback((e) => {
     const y = e.nativeEvent.contentOffset.y;
-    const index = Math.round(y / ITEM_HEIGHT);
-    const data = heightUnit === 'cm' ? CM_RANGE : FT_IN_RANGE;
-    
-    if (data[index] !== undefined) {
-      if (heightUnit === 'cm') {
-        setHeightCm(data[index]);
-      } else {
-        const item = data[index];
-        const totalIn = (item.ft * 12) + item.in;
-        setHeightCm(Math.round(totalIn * 2.54));
-      }
+    const idx = Math.round(y / ITEM_HEIGHT);
+    applyHeightIndex(idx);
+
+    if (Platform.OS === 'web') {
+      if (heightSnapTimerRef.current) clearTimeout(heightSnapTimerRef.current);
+      heightSnapTimerRef.current = setTimeout(() => {
+        const targetIdx = applyHeightIndex(Math.round(y / ITEM_HEIGHT));
+        if (Math.abs(y - targetIdx * ITEM_HEIGHT) > 1.5) {
+          heightListRef.current?.scrollToOffset({ offset: targetIdx * ITEM_HEIGHT, animated: true });
+        }
+      }, 120);
     }
-  }, [heightUnit]);
+  }, [applyHeightIndex]);
+
+  const handleSelectWeightItem = useCallback((index) => {
+    const targetIdx = applyWeightIndex(index);
+    weightListRef.current?.scrollToOffset({ offset: targetIdx * ITEM_HEIGHT, animated: true });
+  }, [applyWeightIndex]);
+
+  const handleSelectHeightItem = useCallback((index) => {
+    const targetIdx = applyHeightIndex(index);
+    heightListRef.current?.scrollToOffset({ offset: targetIdx * ITEM_HEIGHT, animated: true });
+  }, [applyHeightIndex]);
 
   const handleNext = () => {
     updateStep3(weightKg, heightCm);
@@ -209,11 +266,15 @@ export default function SurveyWeightHeight() {
   // --- Render Items with 3D Wheel Effect ---
   const renderWeightItem = useCallback(({ item, index }) => {
     const isSelected = weightUnit === 'kg' 
-      ? item === weightKg 
+      ? item === Math.round(weightKg) 
       : item === weightLb;
     
     return (
-      <View style={styles.pickerItemContainer}>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={() => handleSelectWeightItem(index)}
+        style={styles.pickerItemContainer}
+      >
         <Animated.View style={[
           styles.pickerItem,
           isSelected && styles.pickerItemSelected,
@@ -235,9 +296,9 @@ export default function SurveyWeightHeight() {
             </View>
           )}
         </Animated.View>
-      </View>
+      </TouchableOpacity>
     );
-  }, [weightKg, weightLb, weightUnit]);
+  }, [weightKg, weightLb, weightUnit, handleSelectWeightItem]);
 
   const renderHeightItem = useCallback(({ item, index }) => {
     let label = '';
@@ -245,14 +306,18 @@ export default function SurveyWeightHeight() {
 
     if (heightUnit === 'cm') {
       label = `${item}`;
-      isSelected = item === heightCm;
+      isSelected = item === Math.round(heightCm);
     } else {
       label = item.label;
       isSelected = item.ft === displayHeightFt && item.in === displayHeightIn;
     }
 
     return (
-      <View style={styles.pickerItemContainer}>
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={() => handleSelectHeightItem(index)}
+        style={styles.pickerItemContainer}
+      >
         <Animated.View style={[
           styles.pickerItem,
           isSelected && styles.pickerItemSelected,
@@ -272,9 +337,9 @@ export default function SurveyWeightHeight() {
             </View>
           )}
         </Animated.View>
-      </View>
+      </TouchableOpacity>
     );
-  }, [heightCm, heightUnit, displayHeightFt, displayHeightIn]);
+  }, [heightCm, heightUnit, displayHeightFt, displayHeightIn, handleSelectHeightItem]);
 
   const getItemLayout = (_, index) => ({
     length: ITEM_HEIGHT,
@@ -492,7 +557,13 @@ export default function SurveyWeightHeight() {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.pickerContainer}>
+            <View
+              style={styles.pickerContainer}
+              onLayout={(e) => {
+                const h = e.nativeEvent.layout.height;
+                if (h > ITEM_HEIGHT) setPickerHeight(h);
+              }}
+            >
               {/* Selection Indicator */}
               <View style={styles.selectionIndicator} pointerEvents="none">
                 <LinearGradient
@@ -517,6 +588,7 @@ export default function SurveyWeightHeight() {
 
               {isWeightModalVisible ? (
                 <FlatList
+                  key={`weight-${weightUnit}`}
                   ref={weightListRef}
                   data={weightUnit === 'kg' ? KG_RANGE : LB_RANGE}
                   keyExtractor={(item) => item.toString()}
@@ -525,15 +597,22 @@ export default function SurveyWeightHeight() {
                   decelerationRate="fast"
                   onScroll={handleWeightScroll}
                   scrollEventThrottle={16}
-                  contentContainerStyle={styles.listContent}
+                  contentContainerStyle={{ paddingVertical: Math.max(0, (pickerHeight - ITEM_HEIGHT) / 2) }}
                   renderItem={renderWeightItem}
                   getItemLayout={getItemLayout}
-                  initialNumToRender={15}
-                  maxToRenderPerBatch={20}
-                  windowSize={10}
+                  initialScrollIndex={Math.max(
+                    0,
+                    weightUnit === 'kg'
+                      ? KG_RANGE.indexOf(Math.round(weightKg))
+                      : LB_RANGE.indexOf(weightLb),
+                  )}
+                  initialNumToRender={20}
+                  maxToRenderPerBatch={25}
+                  windowSize={11}
                 />
               ) : (
                 <FlatList
+                  key={`height-${heightUnit}`}
                   ref={heightListRef}
                   data={heightUnit === 'cm' ? CM_RANGE : FT_IN_RANGE}
                   keyExtractor={(item, index) => index.toString()}
@@ -542,9 +621,18 @@ export default function SurveyWeightHeight() {
                   decelerationRate="fast"
                   onScroll={handleHeightScroll}
                   scrollEventThrottle={16}
-                  contentContainerStyle={styles.listContent}
+                  contentContainerStyle={{ paddingVertical: Math.max(0, (pickerHeight - ITEM_HEIGHT) / 2) }}
                   renderItem={renderHeightItem}
                   getItemLayout={getItemLayout}
+                  initialScrollIndex={Math.max(
+                    0,
+                    heightUnit === 'ft-in'
+                      ? FT_IN_RANGE.findIndex((i) => i.ft === displayHeightFt && i.in === displayHeightIn)
+                      : CM_RANGE.indexOf(Math.round(heightCm)),
+                  )}
+                  initialNumToRender={20}
+                  maxToRenderPerBatch={25}
+                  windowSize={11}
                 />
               )}
             </View>

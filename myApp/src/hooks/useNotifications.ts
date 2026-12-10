@@ -9,19 +9,20 @@ import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
-// Configure how notifications are handled when app is in foreground
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+// Configure how notifications are handled when app is in foreground (native only)
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
 
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  if (!Device.isDevice) {
-    console.log('Push notifications require a physical device.');
+  if (Platform.OS === 'web' || !Device.isDevice) {
     return null;
   }
 
@@ -69,6 +70,8 @@ export function useNotifications() {
   const scheduledIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (Platform.OS === 'web') return;
+
     // Listen for notifications received while app is open
     notificationListener.current = Notifications.addNotificationReceivedListener((notification) => {
       console.log('Notification received:', notification);
@@ -92,6 +95,8 @@ export function useNotifications() {
    */
   const scheduleTaskReminder = useCallback(
     async ({ remainingTasks, delaySeconds = 1800 }: ScheduleReminderOptions) => {
+      if (Platform.OS === 'web') return;
+
       // Cancel existing scheduled reminder
       if (scheduledIdRef.current) {
         await Notifications.cancelScheduledNotificationAsync(scheduledIdRef.current).catch(() => {});
@@ -100,30 +105,35 @@ export function useNotifications() {
 
       if (remainingTasks <= 0) return; // All tasks done — no reminder needed
 
-      const id = await Notifications.scheduleNotificationAsync({
-        content: {
-          title: '💆 HairMaxxing Routine',
-          body: `You're so close! Only ${remainingTasks} task${remainingTasks === 1 ? '' : 's'} left for today's growth routine.`,
-          sound: 'default',
-          data: { screen: 'DailyTask' },
-          ...(Platform.OS === 'android' && { channelId: 'hair-routine' }),
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: delaySeconds,
-          repeats: false,
-        },
-      });
+      try {
+        const id = await Notifications.scheduleNotificationAsync({
+          content: {
+            title: '💆 HairMaxxing Routine',
+            body: `You're so close! Only ${remainingTasks} task${remainingTasks === 1 ? '' : 's'} left for today's growth routine.`,
+            sound: 'default',
+            data: { screen: 'DailyTask' },
+            ...(Platform.OS === 'android' && { channelId: 'hair-routine' }),
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+            seconds: delaySeconds,
+            repeats: false,
+          },
+        });
 
-      scheduledIdRef.current = id;
-      return id;
+        scheduledIdRef.current = id;
+        return id;
+      } catch {
+        return;
+      }
     },
     []
   );
 
   /** Cancel all pending reminders (call when day is complete or screen unmounts) */
   const cancelAllReminders = useCallback(async () => {
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    if (Platform.OS === 'web') return;
+    await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
     scheduledIdRef.current = null;
   }, []);
 

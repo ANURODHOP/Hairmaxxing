@@ -7,6 +7,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   signInWithCredential,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signOut as firebaseSignOut
@@ -14,14 +16,17 @@ import {
 
 import { getUserStatus } from '../components/callables';
 import { initializeRevenueCat, loginRevenueCatUser, logoutRevenueCatUser } from '../services/revenuecat';
+import { isOfflineGuestMode, setOfflineGuestMode } from '../services/localBackend';
 
 const AuthContext = createContext();
 
-// ──────────────────────────────────────────────
-// AsyncStorage cache keys & TTL
-// ──────────────────────────────────────────────
 const USER_STATUS_CACHE_KEY = 'user_status_cache';
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const GUEST_USER = {
+  uid: 'offline_guest',
+  displayName: 'Guest',
+  email: null,
+  isGuest: true,
+};
 
 async function loadCachedUserStatus(uid) {
   try {
@@ -53,9 +58,6 @@ async function clearUserStatusCache(uid) {
   }
 }
 
-// ──────────────────────────────────────────────
-// Cloud Function call with timeout guard
-// ──────────────────────────────────────────────
 const CLOUD_FN_TIMEOUT_MS = 8000;
 
 async function fetchUserStatusWithTimeout() {
@@ -65,7 +67,7 @@ async function fetchUserStatusWithTimeout() {
   return Promise.race([getUserStatus(), timeoutPromise]);
 }
 
-// ── Google Sign-In config (native only — web uses Firebase signInWithPopup) ──
+// Google Sign-In config (native only — web uses Firebase signInWithPopup / signInWithRedirect)
 if (Platform.OS !== 'web') {
   GoogleSignin.configure({
     webClientId: '1000400594570-p4fen6m80e75i5unq51kvdkj8upab5o0.apps.googleusercontent.com',
@@ -76,162 +78,165 @@ if (Platform.OS !== 'web') {
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  // null = checking, true/false = resolved
   const [isNewUser, setIsNewUser] = useState(null);
   const [hasCompletedSurvey, setHasCompletedSurvey] = useState(null);
-  // Cached analysis data so Analyze/Dashboard don't re-fetch
   const [cachedUserData, setCachedUserData] = useState(null);
+  const [isOfflineGuest, setIsOfflineGuest] = useState(false);
+
+  function applyUserStatus(d) {
+    setIsNewUser(d.isNewUser);
+    setHasCompletedSurvey(d.hasCompletedSurvey === true);
+    if (d.hasCompletedSurvey && d.presentData) {
+      setCachedUserData({
+        presentData: d.presentData,
+        futureData: d.futureData,
+        graphData: d.graphData,
+      });
+    } else {
+      setCachedUserData(null);
+    }
+  }
+
+  async function hydrateStatusForUser(uid) {
+    const cached = await loadCachedUserStatus(uid);
+    let isSurveyCompletedLocally = false;
+    try {
+      const surveyProgress = await AsyncStorage.getItem('@hair_survey_progress');
+      if (surveyProgress) {
+        const parsedSurvey = JSON.parse(surveyProgress);
+        if (
+          parsedSurvey?.step4?.hairProblem ||
+          parsedSurvey?.step4?.hairProblems?.length > 0
+        ) {
+          isSurveyCompletedLocally = true;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to parse local survey progress', e);
+    }
+
+    if (cached) {
+      if (isSurveyCompletedLocally) {
+        cached.hasCompletedSurvey = true;
+        cached.isNewUser = false;
+      }
+      applyUserStatus(cached);
+      setLoading(false);
+      // Background refresh
+      try {
+        const res = await fetchUserStatusWithTimeout();
+        const d = res.data;
+        if (isSurveyCompletedLocally) {
+          d.hasCompletedSurvey = true;
+          d.isNewUser = false;
+        }
+        await saveUserStatusCache(uid, d);
+        applyUserStatus(d);
+      } catch {
+        // Offline cache already applied
+      }
+      return;
+    }
+
+    if (isSurveyCompletedLocally) {
+      try {
+        const res = await fetchUserStatusWithTimeout();
+        const d = { ...res.data, hasCompletedSurvey: true, isNewUser: false };
+        await saveUserStatusCache(uid, d);
+        applyUserStatus(d);
+      } catch {
+        setIsNewUser(false);
+        setHasCompletedSurvey(true);
+        setCachedUserData(null);
+      }
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await fetchUserStatusWithTimeout();
+      const d = res.data || {};
+      await saveUserStatusCache(uid, d);
+      applyUserStatus(d);
+    } catch (e) {
+      console.warn('[AuthContext] Local/remote status check fallback:', e?.message || e);
+      setIsNewUser(!isSurveyCompletedLocally);
+      setHasCompletedSurvey(isSurveyCompletedLocally);
+      setCachedUserData(null);
+    }
+    setLoading(false);
+  }
 
   useEffect(() => {
     let unsubscribeAuth = () => {};
 
     const setupApp = async () => {
-      // ── Step 0: Initialize RevenueCat (must complete before auth listener) ──
       try {
         await initializeRevenueCat();
       } catch (error) {
         console.warn('RevenueCat initialization warning:', error);
       }
 
-      // ── Step 1: Register auth listener ──
-      unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
-        setUser(currentUser || null);
+      // Resolve any pending Web Google redirect sign-in on reload
+      if (Platform.OS === 'web') {
+        try {
+          await getRedirectResult(auth);
+        } catch (err) {
+          console.warn('Web redirect sign-in check:', err?.code || err?.message);
+        }
+      }
 
+      unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
         if (currentUser) {
-          // ── A: Login RC (safe — RC is configured above) ──
+          await setOfflineGuestMode(false);
+          setIsOfflineGuest(false);
+          setUser(currentUser);
+
           try {
             await loginRevenueCatUser(currentUser.uid);
           } catch (error) {
             console.warn('RevenueCat login warning:', error);
           }
 
-          // ── B: Load from AsyncStorage cache (instant, no network) ──
-          const cached = await loadCachedUserStatus(currentUser.uid);
-          
-          // Check local survey progress as fallback
-          let isSurveyCompletedLocally = false;
-          try {
-            const surveyProgress = await AsyncStorage.getItem('@hair_survey_progress');
-            if (surveyProgress) {
-              const parsedSurvey = JSON.parse(surveyProgress);
-              if (parsedSurvey?.step4?.hairProblem) {
-                isSurveyCompletedLocally = true;
-              }
-            }
-          } catch (e) {
-            console.warn('Failed to parse local survey progress', e);
-          }
-
-          if (cached) {
-            console.log('[AuthContext] ✅ Loaded user status from cache');
-            // Override cache if we know for a fact they finished survey locally
-            if (isSurveyCompletedLocally) {
-              cached.hasCompletedSurvey = true;
-              cached.isNewUser = false;
-            }
-            applyUserStatus(cached);
-            setLoading(false);
-            
-            // ── C: Refresh from Cloud Function in background ──
-            refreshFromBackend(currentUser.uid, cached, isSurveyCompletedLocally);
-          } else if (isSurveyCompletedLocally) {
-            console.log('[AuthContext] No cache, but local survey complete. Unblocking immediately.');
-            setIsNewUser(false);
-            setHasCompletedSurvey(true);
-            setCachedUserData(null);
-            setLoading(false);
-            
-            refreshFromBackend(currentUser.uid, null, true);
-          } else {
-            // If async doesn't have data, AT FIRST use backend call and save its data into async
-            console.log('[AuthContext] No cache — fetching from backend first');
-            try {
-              const res = await fetchUserStatusWithTimeout();
-              const d = res.data || {};
-              
-              await saveUserStatusCache(currentUser.uid, d);
-              applyUserStatus(d);
-            } catch (e) {
-              console.warn('[AuthContext] Backend failed, applying defaults', e?.message || e);
-              setIsNewUser(!isSurveyCompletedLocally);
-              setHasCompletedSurvey(isSurveyCompletedLocally);
-              setCachedUserData(null);
-            }
-            setLoading(false);
-          }
-
-        } else {
-          // ── User logged out ──
-          try {
-            await logoutRevenueCatUser();
-          } catch (error) {
-            console.warn('RevenueCat logout warning:', error);
-          }
-          // Clear stale cache (user ref is the React state from previous render)
-          if (user?.uid) {
-            await clearUserStatusCache(user.uid);
-          }
-          setIsNewUser(null);
-          setHasCompletedSurvey(null);
-          setCachedUserData(null);
-          setLoading(false);
+          await hydrateStatusForUser(currentUser.uid);
+          return;
         }
+
+        // No Firebase user: check if Offline Guest Mode was enabled
+        const guestEnabled = await isOfflineGuestMode();
+        if (guestEnabled) {
+          setIsOfflineGuest(true);
+          setUser(GUEST_USER);
+          await hydrateStatusForUser(GUEST_USER.uid);
+          return;
+        }
+
+        try {
+          await logoutRevenueCatUser();
+        } catch (error) {
+          console.warn('RevenueCat logout warning:', error);
+        }
+
+        setIsOfflineGuest(false);
+        setUser(null);
+        setIsNewUser(null);
+        setHasCompletedSurvey(null);
+        setCachedUserData(null);
+        setLoading(false);
       });
     };
-
-    // Helper: apply a user-status object to React state
-    function applyUserStatus(d) {
-      setIsNewUser(d.isNewUser);
-      setHasCompletedSurvey(d.hasCompletedSurvey === true);
-      if (d.hasCompletedSurvey && d.presentData) {
-        setCachedUserData({
-          presentData: d.presentData,
-          futureData: d.futureData,
-          graphData: d.graphData,
-        });
-      } else {
-        setCachedUserData(null);
-      }
-    }
-
-    // Helper: background Cloud Function refresh
-    async function refreshFromBackend(uid, existingCache, localSurveyCompleted) {
-      try {
-        const res = await fetchUserStatusWithTimeout();
-        const d = res.data;
-
-        if (localSurveyCompleted) {
-          d.hasCompletedSurvey = true;
-          d.isNewUser = false;
-        }
-
-        // Persist to AsyncStorage for next launch
-        await saveUserStatusCache(uid, d);
-
-        // Update state — if the data differs from cache/defaults, UI re-renders
-        applyUserStatus(d);
-        console.log('[AuthContext] ✅ Background refresh complete');
-      } catch (error) {
-        console.warn('[AuthContext] getUserStatus failed (cache/defaults already applied):', error?.message || error);
-        // No-op: cached state or safe defaults are already in place.
-        // UI is responsive — user is not blocked.
-      }
-    }
 
     setupApp().catch((err) => {
       console.error('[AuthContext] setupApp unhandled error:', err);
       setLoading(false);
     });
 
-    // ✨ GLOBAL SAFETY TIMEOUT ✨
-    // Force loading=false after 10 seconds to ensure no one gets permanently stuck
     const fallbackTimer = setTimeout(() => {
-      setLoading(prev => {
+      setLoading((prev) => {
         if (prev) {
           console.warn('[AuthContext] Global safety timeout triggered! Forcing unblock.');
-          // Provide safe defaults so UI doesn't blank screen
-          setIsNewUser(prevNew => prevNew === null ? false : prevNew);
-          setHasCompletedSurvey(prevSurv => prevSurv === null ? true : prevSurv);
+          setIsNewUser((prevNew) => (prevNew === null ? false : prevNew));
+          setHasCompletedSurvey((prevSurv) => (prevSurv === null ? true : prevSurv));
           return false;
         }
         return prev;
@@ -242,16 +247,27 @@ export const AuthProvider = ({ children }) => {
       unsubscribeAuth();
       clearTimeout(fallbackTimer);
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-
-  // ── Google Login ──
+  // Google Login (Web: popup -> redirect fallback; Native: GoogleSignin)
   const loginWithGoogle = async () => {
     try {
       if (Platform.OS === 'web') {
         const provider = new GoogleAuthProvider();
-        await signInWithPopup(auth, provider);
-        return true;
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try {
+          await signInWithPopup(auth, provider);
+          return { ok: true };
+        } catch (popupErr) {
+          if (
+            popupErr?.code === 'auth/popup-blocked' ||
+            popupErr?.code === 'auth/operation-not-supported-in-this-environment'
+          ) {
+            await signInWithRedirect(auth, provider);
+            return { ok: true, redirected: true };
+          }
+          throw popupErr;
+        }
       }
 
       await GoogleSignin.hasPlayServices();
@@ -264,68 +280,92 @@ export const AuthProvider = ({ children }) => {
 
       const googleCredential = GoogleAuthProvider.credential(idToken);
       await signInWithCredential(auth, googleCredential);
-
-      return true;
+      return { ok: true };
     } catch (error) {
-      console.log("Google Login Error:", error);
+      console.log('Google Login Error:', error);
 
-      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
-        console.log("User cancelled login");
-      } else if (error.code === statusCodes.IN_PROGRESS) {
-        console.log("Sign in already in progress");
-      } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-        console.log("Play services not available");
+      if (error?.code === statusCodes.SIGN_IN_CANCELLED || error?.code === 'auth/popup-closed-by-user') {
+        return { ok: false, error: 'Sign-in was cancelled.' };
       }
-
-      return false;
+      if (error?.code === 'auth/unauthorized-domain') {
+        return {
+          ok: false,
+          error: 'This domain is not authorized in Firebase Auth. Use "Continue Offline" to use all features locally.',
+        };
+      }
+      if (error?.code === 'auth/network-request-failed') {
+        return {
+          ok: false,
+          error: 'No internet connection. Use "Continue Offline" below.',
+        };
+      }
+      return {
+        ok: false,
+        error: error?.message || 'Google sign-in failed. You can also Continue Offline.',
+      };
     }
   };
 
-  // ── Logout ──
+  // Offline / Guest Mode fallback
+  const continueOffline = async () => {
+    await setOfflineGuestMode(true);
+    setIsOfflineGuest(true);
+    setUser(GUEST_USER);
+    await hydrateStatusForUser(GUEST_USER.uid);
+    return true;
+  };
+
+  // Logout (clears Firebase session and/or Offline Guest session)
   const logout = async () => {
     try {
-      if (Platform.OS !== 'web') {
-        await GoogleSignin.signOut();
+      const currentUid = user?.uid;
+      if (Platform.OS !== 'web' && !isOfflineGuest) {
+        await GoogleSignin.signOut().catch(() => {});
       }
-      await firebaseSignOut(auth);
+      if (auth.currentUser) {
+        await firebaseSignOut(auth);
+      }
+      await setOfflineGuestMode(false);
+      if (currentUid) {
+        await clearUserStatusCache(currentUid);
+      }
+      setIsOfflineGuest(false);
       setUser(null);
+      setIsNewUser(null);
+      setHasCompletedSurvey(null);
+      setCachedUserData(null);
     } catch (e) {
       console.log('Logout Error:', e);
     }
   };
 
-  // ── Force refresh (callable from any screen) ──
   const refreshUserStatus = async () => {
     if (!user?.uid) return;
     try {
       const res = await fetchUserStatusWithTimeout();
       const d = res.data;
       await saveUserStatusCache(user.uid, d);
-      setIsNewUser(d.isNewUser);
-      setHasCompletedSurvey(d.hasCompletedSurvey === true);
-      if (d.hasCompletedSurvey && d.presentData) {
-        setCachedUserData({
-          presentData: d.presentData,
-          futureData: d.futureData,
-          graphData: d.graphData,
-        });
-      }
+      applyUserStatus(d);
     } catch (error) {
       console.warn('[AuthContext] refreshUserStatus error:', error?.message || error);
     }
   };
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      loading,
-      isNewUser,
-      hasCompletedSurvey,
-      cachedUserData,
-      loginWithGoogle,
-      logout,
-      refreshUserStatus,
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        isNewUser,
+        hasCompletedSurvey,
+        cachedUserData,
+        isOfflineGuest,
+        loginWithGoogle,
+        continueOffline,
+        logout,
+        refreshUserStatus,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

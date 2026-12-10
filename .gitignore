@@ -18,7 +18,9 @@ expo-env.d.ts
 # Native build folders (generated, do not commit)
 /myApp/ios/
 /myApp/android/
+/myApp/capacitor-android/
 /myApp/app-example/
+/release/
 
 # Metro
 .metro-health-check*

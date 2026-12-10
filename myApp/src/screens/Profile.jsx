@@ -10,10 +10,20 @@ import {
   TouchableOpacity,
   TextInput,
   Alert,
+  Platform,
 } from 'react-native';
+
+function showAlert(title, message) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.alert(`${title}: ${message}`);
+    return;
+  }
+  Alert.alert(title, message);
+}
 import { useRouter } from 'expo-router';
 import { useSurvey } from '../context/useSurvey';
 import { useAuth } from '../context/AuthContext';
+import BottomNavbar from '../components/BottomNavbar';
 
 const { width } = Dimensions.get('window');
 
@@ -36,8 +46,18 @@ const durationOptions = [
 
 const Profile = () => {
   const router = useRouter();
-  const { step1Data, setStep1Data, step3Data, updateStep3, step4Data, setStep4Data } = useSurvey();
-  const { user } = useAuth();
+  const { step1Data, setStep1Data, step3Data, updateStep3, step4Data, setStep4Data, resetSurvey } = useSurvey();
+  const { user, isOfflineGuest, logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace('/');
+  };
+
+  const handleResetSurvey = async () => {
+    await resetSurvey();
+    router.replace('/SurveyNameAge');
+  };
 
   const [redirectTimer, setRedirectTimer] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -58,7 +78,8 @@ const Profile = () => {
     problemDuration: ''
   });
 
-  const hasData = step1Data.name || step4Data.hairProblem;
+  const primaryProblem = step4Data.hairProblem || step4Data.hairProblems?.[0] || '';
+  const hasData = Boolean(step1Data.name || primaryProblem);
 
   useEffect(() => {
     if (!hasData) {
@@ -102,32 +123,39 @@ const Profile = () => {
   const handleEdit = () => {
     setWeightUnit('kg');
     setHeightUnit('cm');
+    const normalizedGender =
+      step1Data.gender?.toLowerCase() === 'female' ? 'Female' : 'Male';
     setEditData({
       name: step1Data.name || '',
-      age: String(step1Data.age) || '',
-      gender: step1Data.gender || 'Male',
-      weight: String(step3Data.weightKg) || '',
-      heightCm: String(step3Data.heightCm) || '',
+      age: step1Data.age ? String(step1Data.age) : '',
+      gender: normalizedGender,
+      weight: step3Data.weightKg ? String(step3Data.weightKg) : '',
+      heightCm: step3Data.heightCm ? String(step3Data.heightCm) : '',
       heightFt: '',
       heightIn: '',
-      hairProblem: step4Data.hairProblem || '',
+      hairProblem: primaryProblem,
       problemDuration: step4Data.problemDuration || '',
     });
     setIsEditing(true);
   };
 
   const handleSave = () => {
+    if (editData.name.trim().length < 2) {
+      showAlert("Invalid Name", "Please enter a name with at least 2 characters.");
+      return;
+    }
+
     // 1. Validate Age (Must be a valid number)
     const ageNum = parseInt(editData.age, 10);
-    if (isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
-      Alert.alert("Invalid Age", "Please enter a valid age between 1 and 120.");
+    if (isNaN(ageNum) || ageNum < 10 || ageNum > 120) {
+      showAlert("Invalid Age", "Please enter a valid age between 10 and 120.");
       return;
     }
 
     // 2. Process and Validate Weight
     let finalWeightKg = parseFloat(editData.weight);
     if (isNaN(finalWeightKg) || finalWeightKg <= 0) {
-      Alert.alert("Invalid Weight", "Please enter a valid weight.");
+      showAlert("Invalid Weight", "Please enter a valid weight.");
       return;
     }
     if (weightUnit === 'lb') {
@@ -139,7 +167,7 @@ const Profile = () => {
     if (heightUnit === 'cm') {
       finalHeightCm = parseFloat(editData.heightCm);
       if (isNaN(finalHeightCm) || finalHeightCm <= 0) {
-        Alert.alert("Invalid Height", "Please enter a valid height in cm.");
+        showAlert("Invalid Height", "Please enter a valid height in cm.");
         return;
       }
     } else {
@@ -147,7 +175,7 @@ const Profile = () => {
       const ftNum = parseFloat(editData.heightFt);
       const inNum = parseFloat(editData.heightIn) || 0;
       if (isNaN(ftNum) || ftNum < 0 || inNum < 0 || inNum > 11) {
-        Alert.alert("Invalid Height", "Please enter valid feet (0-8) and inches (0-11).");
+        showAlert("Invalid Height", "Please enter valid feet (0-8) and inches (0-11).");
         return;
       }
       finalHeightCm = ftInToCm(ftNum, inNum);
@@ -155,41 +183,24 @@ const Profile = () => {
 
     // 4. Save to Context (which triggers AsyncStorage/Firebase save)
     setStep1Data({
-      name: editData.name,
-      age: String(ageNum), // Store cleaned age
-      gender: editData.gender
+      name: editData.name.trim(),
+      age: ageNum,
+      gender: editData.gender.toLowerCase(),
     });
 
-    updateStep3(finalWeightKg, finalHeightCm); // Recalculates BMI automatically
+    updateStep3(Math.round(finalWeightKg), Math.round(finalHeightCm)); // Recalculates BMI automatically
 
     setStep4Data(prev => ({
       ...prev,
       hairProblem: editData.hairProblem,
+      hairProblems: editData.hairProblem ? [editData.hairProblem] : [],
       problemDuration: editData.problemDuration,
-      // hairlineStatus is completely removed/ignored here
     }));
 
     setIsEditing(false);
   };
 
   const handleCancel = () => setIsEditing(false);
-
-  // --- Reusable Text Input ---
-  const EditableField = ({ value, field, keyboardType = 'default', placeholder = 'Not set' }) => {
-    if (isEditing) {
-      return (
-        <TextInput
-          style={styles.input}
-          value={editData[field]}
-          onChangeText={(text) => setEditData(prev => ({ ...prev, [field]: text }))}
-          keyboardType={keyboardType}
-          placeholder={placeholder}
-          placeholderTextColor="#555"
-        />
-      );
-    }
-    return <Text style={styles.value}>{txt(value)}</Text>;
-  };
 
   // --- RENDER: EMPTY STATE ---
   if (!hasData) {
@@ -241,7 +252,17 @@ const Profile = () => {
 
           <View style={styles.row}>
             <Text style={styles.label}>Name</Text>
-            <EditableField value={step1Data.name} field="name" placeholder="Enter name" />
+            {isEditing ? (
+              <TextInput
+                style={styles.input}
+                value={editData.name}
+                onChangeText={(text) => setEditData(prev => ({ ...prev, name: text }))}
+                placeholder="Enter name"
+                placeholderTextColor="#555"
+              />
+            ) : (
+              <Text style={styles.value}>{txt(step1Data.name)}</Text>
+            )}
           </View>
           <View style={styles.divider} />
 
@@ -446,7 +467,7 @@ const Profile = () => {
               ))}
             </View>
           ) : (
-            <Text style={styles.value}>{getProblemTitle(step4Data.hairProblem)}</Text>
+            <Text style={styles.value}>{getProblemTitle(primaryProblem)}</Text>
           )}
 
           <View style={styles.divider} />
@@ -474,7 +495,50 @@ const Profile = () => {
 
         </View>
 
+        {/* Section 4: Account & App Controls */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Account</Text>
+          <View style={styles.row}>
+            <Text style={styles.label}>Mode</Text>
+            <Text style={styles.value}>
+              {isOfflineGuest ? 'Offline Guest' : user?.email || 'Local Profile'}
+            </Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+            <TouchableOpacity
+              onPress={handleResetSurvey}
+              style={{
+                flex: 1,
+                backgroundColor: 'rgba(255,255,255,0.06)',
+                paddingVertical: 12,
+                borderRadius: 10,
+                alignItems: 'center',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.1)',
+              }}
+            >
+              <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Retake Survey</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleLogout}
+              style={{
+                flex: 1,
+                backgroundColor: 'rgba(239,68,68,0.12)',
+                paddingVertical: 12,
+                borderRadius: 10,
+                alignItems: 'center',
+                borderWidth: 1,
+                borderColor: 'rgba(239,68,68,0.3)',
+              }}
+            >
+              <Text style={{ color: '#f87171', fontSize: 13, fontWeight: '700' }}>Sign Out</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
       </ScrollView>
+      <BottomNavbar activeTab="profile" />
     </SafeAreaView>
   );
 };

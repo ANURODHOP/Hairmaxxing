@@ -7,10 +7,19 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { auth } from "../config/firebase";
 import { api } from "../services/api";
+import { useAuth } from "../context/AuthContext";
+
+function showAlert(title, message) {
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    window.alert(`${title}: ${message}`);
+    return;
+  }
+  Alert.alert(title, message);
+}
 
 const PLAN_COLORS = {
   0: "#3B82F6", // Weekly - Blue
@@ -58,11 +67,12 @@ const FALLBACK_PLANS = [
 
 export default function Dashboard() {
   const router = useRouter();
-  const [packages, setPackages] = useState([]);
+  const { user } = useAuth();
+  const [packages] = useState(FALLBACK_PLANS);
   const [selectedPackageId, setSelectedPackageId] = useState("__monthly");
   const [loading, setLoading] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
-  const [packagesLoading, setPackagesLoading] = useState(true);
+  const [packagesLoading] = useState(false);
 
 
   // ==========================================
@@ -70,7 +80,7 @@ export default function Dashboard() {
   // ==========================================
   useEffect(() => {
     const checkAccess = async () => {
-      if (!auth.currentUser) {
+      if (!user) {
         setIsChecking(false);
         return;
       }
@@ -87,18 +97,9 @@ export default function Dashboard() {
       }
     };
     checkAccess();
-  }, []);
+  }, [user, router]);
 
-  // ==========================================
-  // LOAD DEMO PLANS
-  // ==========================================
-  useEffect(() => {
-    setTimeout(() => {
-      setPackages(FALLBACK_PLANS);
-      setSelectedPackageId(FALLBACK_PLANS[1].identifier);
-      setPackagesLoading(false);
-    }, 500);
-  }, []);
+  // Plans are available immediately in local demo mode
 
   // ==========================================
   // HANDLE PURCHASE
@@ -127,16 +128,16 @@ export default function Dashboard() {
     try {
       const result = await api.restorePurchase();
       if (result.success && result.isPremium) {
-        Alert.alert("Success!", "Your purchases have been restored.");
+        showAlert("Success!", "Your purchases have been restored.");
         router.replace("/month");
       } else if (result.success) {
-        Alert.alert("No Purchases", "No previous purchases found to restore.");
+        showAlert("No Purchases", "No previous purchases found to restore.");
       } else {
-        Alert.alert("Error", result.message || "Failed to restore purchases.");
+        showAlert("Error", result.message || "Failed to restore purchases.");
       }
     } catch (error) {
       console.error("Restore error:", error);
-      Alert.alert("Error", "Could not restore purchases.");
+      showAlert("Error", "Could not restore purchases.");
     } finally {
       setLoading(false);
     }

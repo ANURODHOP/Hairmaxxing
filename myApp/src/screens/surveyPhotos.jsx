@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Dimensions,
+  Platform,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,71 +20,93 @@ import { useAuth } from '../context/AuthContext';
 import CameraModal from '../components/CameraModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 
 import { analyzeHair } from '../components/callables';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+function showAlert(title, message, onOk) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    window.alert(`${title}: ${message}`);
+    if (onOk) onOk();
+    return;
+  }
+  Alert.alert(title, message, onOk ? [{ text: 'OK', onPress: onOk }] : undefined);
+}
 
 // Must match the cache key used in Analyze.jsx
 const ANALYSIS_CACHE_KEY = 'hairAnalysisData';
 
 // --- SUB-COMPONENTS ---
 
-const QuizSection = ({ question, data, selectedIds, onToggle, onNext, onBack, subtitle }) => (
-  <View style={styles.quizContainer}>
-    {onBack && (
-      <TouchableOpacity onPress={onBack} style={styles.quizBackBtn}>
-        <Text style={styles.backText}>‹ Back</Text>
-      </TouchableOpacity>
-    )}
-    <View style={styles.questionBlock}>
-      <Text style={styles.questionText}>{question}</Text>
-      {subtitle ? <Text style={styles.questionSubtext}>{subtitle}</Text> : null}
-    </View>
-    <ScrollView style={styles.optionsList} contentContainerStyle={styles.optionsListContent}>
-      {data.map((option) => {
-        const isSelected = selectedIds.includes(option.id);
-        return (
-          <TouchableOpacity
-            key={option.id}
-            onPress={() => onToggle(option.id)}
-            activeOpacity={0.7}
-            style={[styles.optionRow, isSelected && styles.optionRowActive]}
-          >
-            <View style={styles.optionIconContainer}>
-              <Text style={styles.optionIcon}>{option.icon}</Text>
-            </View>
-            <Text style={[styles.optionTitle, isSelected && styles.optionTitleActive]}>
-              {option.title}
-            </Text>
-            {/* Checkbox instead of radio for multi-select */}
-            <View style={[styles.checkbox, isSelected && styles.checkboxActive]}>
-              {isSelected && <Text style={styles.checkmark}>✓</Text>}
-            </View>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
-    <View style={styles.footer}>
-      <TouchableOpacity
-        activeOpacity={0.8}
-        style={[styles.nextButton, selectedIds.length === 0 && styles.buttonDisabled]}
-        onPress={onNext}
-        disabled={selectedIds.length === 0}
-      >
-        <Text style={styles.nextButtonText}>Next</Text>
-        <Text style={styles.nextArrow}> ›</Text>
-      </TouchableOpacity>
-    </View>
-  </View>
-);
+const QuizSection = ({
+  question,
+  data,
+  selectedIds,
+  onToggle,
+  selectedId,
+  onSelect,
+  onNext,
+  onBack,
+  subtitle,
+}) => {
+  const isMulti = Array.isArray(selectedIds);
+  const hasSelection = isMulti ? selectedIds.length > 0 : Boolean(selectedId);
 
-const PhotoCard = ({ step, imageUri, onAddPhoto }) => (
-  <TouchableOpacity
-    style={styles.verticalCard}
-    onPress={() => onAddPhoto(step.key)}
-    activeOpacity={0.9}
-  >
+  return (
+    <View style={styles.quizContainer}>
+      {onBack && (
+        <TouchableOpacity onPress={onBack} style={styles.quizBackBtn}>
+          <Text style={styles.backText}>‹ Back</Text>
+        </TouchableOpacity>
+      )}
+      <View style={styles.questionBlock}>
+        <Text style={styles.questionText}>{question}</Text>
+        {subtitle ? <Text style={styles.questionSubtext}>{subtitle}</Text> : null}
+      </View>
+      <ScrollView style={styles.optionsList} contentContainerStyle={styles.optionsListContent}>
+        {data.map((option) => {
+          const isSelected = isMulti
+            ? selectedIds.includes(option.id)
+            : selectedId === option.id;
+          return (
+            <TouchableOpacity
+              key={option.id}
+              onPress={() => (isMulti ? onToggle(option.id) : onSelect(option.id))}
+              activeOpacity={0.7}
+              style={[styles.optionRow, isSelected && styles.optionRowActive]}
+            >
+              <View style={styles.optionIconContainer}>
+                <Text style={styles.optionIcon}>{option.icon}</Text>
+              </View>
+              <Text style={[styles.optionTitle, isSelected && styles.optionTitleActive]}>
+                {option.title}
+              </Text>
+              <View style={[styles.checkbox, isSelected && styles.checkboxActive]}>
+                {isSelected && <Text style={styles.checkmark}>✓</Text>}
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      <View style={styles.footer}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          style={[styles.nextButton, !hasSelection && styles.buttonDisabled]}
+          onPress={onNext}
+          disabled={!hasSelection}
+        >
+          <Text style={styles.nextButtonText}>Next</Text>
+          <Text style={styles.nextArrow}> ›</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+};
+
+const PhotoCard = ({ step, imageUri, onAddPhoto, onPickGallery }) => (
+  <View style={styles.verticalCard}>
     {imageUri ? (
       <>
         <Image source={{ uri: imageUri }} style={styles.verticalImage} />
@@ -94,8 +117,19 @@ const PhotoCard = ({ step, imageUri, onAddPhoto }) => (
               <Text style={styles.checkBadgeText}>✓</Text>
             </View>
           </View>
-          <View style={styles.changePillSmall}>
-            <Text style={styles.changePillSmallText}>Change</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity
+              style={styles.changePillSmall}
+              onPress={() => onPickGallery(step.key)}
+            >
+              <Text style={styles.changePillSmallText}>Upload</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.changePillSmall}
+              onPress={() => onAddPhoto(step.key)}
+            >
+              <Text style={styles.changePillSmallText}>Retake</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </>
@@ -108,19 +142,30 @@ const PhotoCard = ({ step, imageUri, onAddPhoto }) => (
           <Text style={styles.emptyLabel}>{step.label}</Text>
           <Text style={styles.emptySubLabel}>{step.subLabel}</Text>
         </View>
-        <View style={styles.addPillSmall}>
-          <Text style={styles.addPillSmallText}>Add</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity
+            style={styles.uploadPillSmall}
+            onPress={() => onPickGallery(step.key)}
+          >
+            <Text style={styles.uploadPillSmallText}>Upload</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.addPillSmall}
+            onPress={() => onAddPhoto(step.key)}
+          >
+            <Text style={styles.addPillSmallText}>Camera</Text>
+          </TouchableOpacity>
         </View>
       </View>
     )}
-  </TouchableOpacity>
+  </View>
 );
 
 // --- MAIN COMPONENT ---
 
 const SurveyPhotos = () => {
   const router = useRouter();
-  const { user, cachedUserData } = useAuth(); // From your AuthContext
+  const { user, cachedUserData, refreshUserStatus } = useAuth(); // From your AuthContext
   const { step4Data, setStep4Data, updatePhotos, saveAllDataToFirebase } = useSurvey();
 
   // Flow State
@@ -181,7 +226,11 @@ const SurveyPhotos = () => {
         const without = prev.filter(p => p !== 'none');
         next = without.includes(id) ? without.filter(p => p !== id) : [...without, id];
       }
-      setStep4Data(prev2 => ({ ...prev2, hairProblems: next }));
+      setStep4Data(prev2 => ({
+        ...prev2,
+        hairProblems: next,
+        hairProblem: next[0] || '',
+      }));
       return next;
     });
   };
@@ -206,6 +255,31 @@ const SurveyPhotos = () => {
     setCameraVisible(true);
   };
 
+  const pickFromGallery = async (type) => {
+    try {
+      if (Platform.OS !== 'web') {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') {
+          showAlert('Permission Required', 'Please allow photo library access to upload an image.');
+          return;
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: Platform.OS !== 'web',
+        quality: 0.8,
+      });
+      if (!res.canceled && res.assets?.[0]?.uri) {
+        const uri = res.assets[0].uri;
+        setPhotos(prev => ({ ...prev, [type]: uri }));
+        updatePhotos({ [type]: uri });
+      }
+    } catch (err) {
+      console.error('Image picker error:', err);
+      showAlert('Upload Failed', 'Could not pick image from library.');
+    }
+  };
+
   const handleCapture = (uri) => {
     setPhotos(prev => ({ ...prev, [activePhotoType]: uri }));
     updatePhotos({ [activePhotoType]: uri });
@@ -215,13 +289,19 @@ const SurveyPhotos = () => {
   const handleGetResult = async () => {
     const allFilled = Object.values(photos).every(p => p !== null);
     if (!allFilled) {
-      Alert.alert('Incomplete', 'Please add all three photos to continue.');
+      showAlert('Incomplete', 'Please add all three photos to continue.');
       return;
     }
 
     if (!user) {
       // Not logged in — save locally and send to auth
-      setStep4Data(prev => ({ ...prev, hairProblems, problemDuration, photos }));
+      setStep4Data(prev => ({
+        ...prev,
+        hairProblems,
+        hairProblem: hairProblems[0] || '',
+        problemDuration,
+        photos,
+      }));
       router.push('/AuthScreen');
       return;
     }
@@ -230,7 +310,13 @@ const SurveyPhotos = () => {
 
     try {
       // 1. Save survey text data to Firestore
-      setStep4Data(prev => ({ ...prev, hairProblems, problemDuration, photos }));
+      setStep4Data(prev => ({
+        ...prev,
+        hairProblems,
+        hairProblem: hairProblems[0] || '',
+        problemDuration,
+        photos,
+      }));
       await saveAllDataToFirebase();
 
       // If analysis is already done, use prev data without making a Gemini call
@@ -248,12 +334,16 @@ const SurveyPhotos = () => {
       // 2. Convert photo URIs → base64 strings for the Cloud Function
       // Uses expo-image-manipulator (already installed) — no extra package needed
       const toBase64 = async (uri) => {
-        const result = await manipulateAsync(
-          uri,
-          [{ resize: { width: 800 } }], // Resize to keep payload small
-          { compress: 0.8, format: SaveFormat.JPEG, base64: true }
-        );
-        return result.base64;
+        try {
+          const result = await manipulateAsync(
+            uri,
+            [{ resize: { width: 800 } }],
+            { compress: 0.8, format: SaveFormat.JPEG, base64: true }
+          );
+          return result.base64 || result.uri || uri;
+        } catch {
+          return uri;
+        }
       };
 
       const [frontImage, topImage, sideImage] = await Promise.all([
@@ -262,13 +352,14 @@ const SurveyPhotos = () => {
         toBase64(photos.side),
       ]);
 
-      // 3. Call analyzeHair Cloud Function
+      // 3. Call analyzeHair (runs local HairMaxxing-LocalNet-v1 model)
       const result = await analyzeHair({ frontImage, sideImage, topImage });
       const { present, future, graph } = result.data.data;
 
       // 4. Cache result locally so Analyze.jsx shows instantly without re-fetching
       const shaped = { present, future, graph };
       await AsyncStorage.setItem(ANALYSIS_CACHE_KEY, JSON.stringify(shaped));
+      await refreshUserStatus?.();
 
       // 5. Navigate to Analyze screen
       router.replace('/Analyze');
@@ -279,13 +370,13 @@ const SurveyPhotos = () => {
 
       if (msg.includes('7-day limit')) {
         // Already analyzed recently — navigate to existing results
-        Alert.alert(
+        showAlert(
           'Analysis Recent',
           'Your hair was analyzed recently. Showing your existing results.',
-          [{ text: 'View Results', onPress: () => router.replace('/Analyze') }]
+          () => router.replace('/Analyze')
         );
       } else {
-        Alert.alert(
+        showAlert(
           'Analysis Failed',
           'Could not complete the AI analysis. Please check your connection and try again.'
         );
@@ -357,6 +448,7 @@ const SurveyPhotos = () => {
                 step={step}
                 imageUri={photos[step.key]}
                 onAddPhoto={openCamera}
+                onPickGallery={pickFromGallery}
               />
             ))}
           </ScrollView>
@@ -429,8 +521,10 @@ const styles = StyleSheet.create({
   emptyTextContainer: { flex: 1 },
   emptyLabel: { color: '#fff', fontSize: 17, fontWeight: '700', marginBottom: 4 },
   emptySubLabel: { color: 'rgba(255,255,255,0.35)', fontSize: 13 },
-  addPillSmall: { backgroundColor: '#4ADE80', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
+  addPillSmall: { backgroundColor: '#4ADE80', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20 },
   addPillSmallText: { color: '#000', fontWeight: '700', fontSize: 12 },
+  uploadPillSmall: { backgroundColor: 'rgba(255,255,255,0.12)', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+  uploadPillSmallText: { color: '#fff', fontWeight: '700', fontSize: 12 },
 
   verticalImage: { width: '100%', height: '100%', resizeMode: 'cover' },
   verticalOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 70, backgroundColor: 'rgba(0,0,0,0.7)', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },

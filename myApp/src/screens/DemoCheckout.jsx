@@ -7,12 +7,15 @@ import {
   SafeAreaView,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const DemoCheckout = () => {
   const router = useRouter();
+  const { refreshUserStatus } = useAuth();
   const { planId, price, title } = useLocalSearchParams();
   const [loading, setLoading] = useState(false);
   const [method, setMethod] = useState('card');
@@ -22,18 +25,22 @@ const DemoCheckout = () => {
   const handlePay = async () => {
     setLoading(true);
     try {
-      // Simulate processing delay
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise((resolve) => setTimeout(resolve, 600));
       
       const generatedTxId = `HM-DEMO-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
       
-      // Call our backend
-      await api.demoPurchase(planId, generatedTxId);
+      await api.demoPurchase(planId || 'monthly', generatedTxId);
+      await refreshUserStatus?.();
       
       setTxId(generatedTxId);
       setSuccess(true);
     } catch (error) {
-      Alert.alert("Payment Error", error.message || "Something went wrong in demo checkout.");
+      const msg = error?.message || "Something went wrong in demo checkout.";
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(`Payment Error: ${msg}`);
+      } else {
+        Alert.alert("Payment Error", msg);
+      }
     } finally {
       setLoading(false);
     }

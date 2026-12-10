@@ -43,7 +43,9 @@ export default function PotentialScreen() {
         }
 
         // 2. Try AsyncStorage offline cache
-        const cached = await AsyncStorage.getItem(CACHE_KEY);
+        const cached =
+          (await AsyncStorage.getItem(CACHE_KEY)) ||
+          (await AsyncStorage.getItem('hairAnalysisData'));
         if (cached) {
           const parsed = JSON.parse(cached);
           setData({

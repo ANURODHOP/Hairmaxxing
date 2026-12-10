@@ -34,6 +34,7 @@ Ellipse,
 import BottomNavbar from '../components/BottomNavbar.js';
 import { auth, db } from '../config/firebase.js';
 import { doc, getDoc } from 'firebase/firestore';
+import { useAuth } from '../context/AuthContext';
 
 // ─── Month data AsyncStorage cache ────────────────────────────────────────────
 const MONTH_DATA_CACHE_KEY = 'month_data_cache';
@@ -397,39 +398,52 @@ const MAP_HEIGHT = 950;
 
 export default function HairJourneyScreen() {
 const router = useRouter();
+const { user } = useAuth();
 
 // ─── Day count state ───────────────────────────────────────────────────────────
-// Architecture: AsyncStorage cache renders instantly; Firestore refreshes in background.
+// Architecture: AsyncStorage cache renders instantly; Firestore/local refreshes in background.
 const [displayDays, setDisplayDays] = useState(0);
 const [isExpired, setIsExpired] = useState(false);
 const [isFetching, setIsFetching] = useState(true);
 
-// Derives { displayDays, startDateKey } from a raw Firestore user document.
+// Derives { displayDays, startDateKey } from a raw Firestore or local user document.
 // Uses timezone-safe getAppDayNumber instead of raw Date arithmetic.
 const parseDaysFromUserDoc = useCallback((data) => {
   if (!data || !data.currentPeriodStart) {
     return { displayDays: 1, startDateKey: null };
   }
-  const startDate = new Date(data.currentPeriodStart.toMillis());
+  const startMs =
+    typeof data.currentPeriodStart === 'number'
+      ? data.currentPeriodStart
+      : typeof data.currentPeriodStart?.toMillis === 'function'
+        ? data.currentPeriodStart.toMillis()
+        : Date.parse(String(data.currentPeriodStart));
+  const startDate = new Date(Number.isFinite(startMs) ? startMs : Date.now());
   const startDateKey = getLocalDayKey(startDate);
   const currentDateKey = getLocalDayKey();
   const days = getAppDayNumber(startDateKey, currentDateKey);
   return { displayDays: Math.max(1, days), startDateKey };
 }, []);
 
-// Fetches the Firestore user doc and updates state + cache silently.
+// Fetches the Firestore or offline local user doc and updates state + cache silently.
 // Never blocks the UI — always called after cache has already rendered.
 const refreshMonthDataFromFirebase = useCallback(async () => {
-  if (!auth.currentUser) return;
+  const uid = auth.currentUser?.uid || user?.uid || 'offline_guest';
   try {
-    const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
-    const data = userDoc.exists() ? userDoc.data() : {};
-    const { displayDays: freshDays, startDateKey } = parseDaysFromUserDoc(data);
+    let data = {};
+    const localRaw = await AsyncStorage.getItem(`@hairmaxxing_user_doc_${uid}`);
+    if (localRaw) {
+      data = JSON.parse(localRaw);
+    }
 
-    // --- TESTING MODE: isActive always true ---
-    // PRODUCTION: uncomment below and remove the line after it.
-    // const allowedDays = data.planId === 'weekly' ? 7 : data.planId === 'monthly' ? 30 : 90;
-    // const isActive = data.subscriptionStatus === 'active' && freshDays <= allowedDays;
+    if (auth.currentUser) {
+      const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
+      if (userDoc.exists()) {
+        data = { ...data, ...userDoc.data() };
+      }
+    }
+
+    const { displayDays: freshDays, startDateKey } = parseDaysFromUserDoc(data);
     const isActive = true;
 
     if (isActive) {
@@ -444,14 +458,15 @@ const refreshMonthDataFromFirebase = useCallback(async () => {
     await saveMonthDataCache(freshDays, startDateKey);
   } catch (error) {
     // Firebase offline or unavailable — keep cached value, no user-visible error.
-    console.warn('[month.jsx] Background Firestore refresh failed (cached data shown):', error);
+    console.warn('[month.jsx] Background refresh failed (cached data shown):', error);
   }
-}, [parseDaysFromUserDoc]);
+}, [parseDaysFromUserDoc, user?.uid]);
 
 useEffect(() => {
   const loadMonthData = async () => {
-    if (!auth.currentUser) {
-      router.replace('/Dashboard');
+    if (!auth.currentUser && !user) {
+      setDisplayDays(1);
+      setIsFetching(false);
       return;
     }
 
@@ -465,17 +480,17 @@ useEffect(() => {
       }
       setDisplayDays(instantDays);
       setIsFetching(false);
-      // B. Silently refresh from Firestore in background (no UI block).
+      // B. Silently refresh from Firestore/local in background (no UI block).
       refreshMonthDataFromFirebase();
     } else {
-      // C. First-ever launch — must wait for Firestore once.
+      // C. First-ever launch — resolve once.
       await refreshMonthDataFromFirebase();
       setIsFetching(false);
     }
   };
 
   loadMonthData();
-}, [refreshMonthDataFromFirebase, router]);
+}, [refreshMonthDataFromFirebase, user]);
 
 const [streakCount, setStreakCount] = useState(0);
 
