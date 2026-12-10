@@ -58,7 +58,7 @@ const AGES = Array.from(
    Animated Age Item
 ───────────────────────────────────────────── */
 
-const AgeItem = memo(({ item, selectedAge, onPress }) => {
+const AgeItem = memo(function AgeItem({ item, selectedAge, onPress }) {
   const distance = Math.abs(item - selectedAge);
 
   const opacity =

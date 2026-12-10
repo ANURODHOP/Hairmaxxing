@@ -1,10 +1,9 @@
-import { initializeApp } from "firebase/app";
-// Change import: add initializeAuth and getReactNativePersistence
-import { initializeAuth, getReactNativePersistence } from "firebase/auth";
+import { initializeApp, getApps, getApp } from "firebase/app";
+import { getAuth, initializeAuth } from "firebase/auth";
+import { Platform } from "react-native";
 // Import AsyncStorage
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getFirestore } from "firebase/firestore"; // <-- ADD THIS
-
+import { getFirestore } from "firebase/firestore";
 
 // Your Firebase Config
 const firebaseConfig = {
@@ -17,12 +16,15 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase App
-const app = initializeApp(firebaseConfig);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-// Initialize Auth with AsyncStorage Persistence
-// This fixes the "Auth state will default to memory persistence" warning
-export const auth = initializeAuth(app, {
-  persistence: getReactNativePersistence(AsyncStorage)
-});
+// Initialize Auth with AsyncStorage Persistence on native; fall back to getAuth on web/SSR
+const { getReactNativePersistence } = require("firebase/auth");
+export const auth =
+  Platform.OS !== "web" && typeof getReactNativePersistence === "function"
+    ? initializeAuth(app, {
+        persistence: getReactNativePersistence(AsyncStorage),
+      })
+    : getAuth(app);
 
-export const db = getFirestore(app); // <-- ADD THIS
+export const db = getFirestore(app);

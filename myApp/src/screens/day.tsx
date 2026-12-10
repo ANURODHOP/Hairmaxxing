@@ -586,7 +586,7 @@ const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDism
           <Text style={mgStyles.icon}>📸</Text>
           <Text style={mgStyles.title}>Progress Photo Required</Text>
           <Text style={mgStyles.desc}>
-            Day {day} is a milestone check-in. Upload a progress photo before accessing today's tasks. The AI will measure your hair improvement!
+            Day {day} is a milestone check-in. Upload a progress photo before accessing today&apos;s tasks. The AI will measure your hair improvement!
           </Text>
 
           {result ? (

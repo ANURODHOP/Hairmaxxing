@@ -95,7 +95,7 @@ export default function TermsAndConditions() {
             {accepted && <Text style={s.checkIcon}>✓</Text>}
           </View>
           <Text style={s.checkLabel}>
-            I have read and agree to HairMaxxing's{' '}
+            I have read and agree to HairMaxxing&apos;s{' '}
             <Text style={s.link}>Terms & Conditions</Text>.
           </Text>
         </TouchableOpacity>

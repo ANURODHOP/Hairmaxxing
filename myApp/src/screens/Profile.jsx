@@ -198,7 +198,7 @@ const Profile = () => {
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyIcon}>🧬</Text>
           <Text style={styles.emptyTitle}>No Data Found</Text>
-          <Text style={styles.emptyText}>It looks like you haven't completed the survey yet.</Text>
+          <Text style={styles.emptyText}>It looks like you haven&apos;t completed the survey yet.</Text>
           <Text style={styles.redirectText}>Redirecting to survey in a few seconds...</Text>
           <TouchableOpacity style={styles.startButton} onPress={() => { clearTimeout(redirectTimer); router.replace('/SurveyNameAge'); }}>
             <Text style={styles.startButtonText}>Start Survey Now</Text>
@@ -366,7 +366,7 @@ const Profile = () => {
                         placeholderTextColor="#555"
                         maxLength={1}
                       />
-                      <Text style={styles.ftInSeparator}>'</Text>
+                      <Text style={styles.ftInSeparator}>&apos;</Text>
                       <TextInput
                         style={[styles.input, { minWidth: 40, textAlign: 'center' }]}
                         value={editData.heightIn}
@@ -376,7 +376,7 @@ const Profile = () => {
                         placeholderTextColor="#555"
                         maxLength={2}
                       />
-                      <Text style={styles.ftInSeparator}>"</Text>
+                      <Text style={styles.ftInSeparator}>&quot;</Text>
                     </View>
                   )}
                   <View style={styles.unitToggleContainer}>
