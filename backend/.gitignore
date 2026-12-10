@@ -1,4 +1,6 @@
 .env
 node_modules/
 uploads/
+__pycache__/
+*.pyc
 *.log
