@@ -294,14 +294,25 @@ const SurveyPhotos = () => {
     }
 
     if (!user) {
-      // Not logged in — save locally and send to auth
-      setStep4Data(prev => ({
-        ...prev,
+      // Not logged in — save locally immediately and send to auth
+      const updatedStep4 = {
+        ...step4Data,
         hairProblems,
         hairProblem: hairProblems[0] || '',
         problemDuration,
         photos,
-      }));
+      };
+      setStep4Data(updatedStep4);
+      try {
+        const existingRaw = await AsyncStorage.getItem('@hair_survey_progress');
+        const existing = existingRaw ? JSON.parse(existingRaw) : {};
+        await AsyncStorage.setItem(
+          '@hair_survey_progress',
+          JSON.stringify({ ...existing, step4: updatedStep4 })
+        );
+      } catch {
+        // non-critical
+      }
       router.push('/AuthScreen');
       return;
     }

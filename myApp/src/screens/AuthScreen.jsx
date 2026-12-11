@@ -57,11 +57,11 @@ const AuthScreen = () => {
             if (isPremium) {
               router.replace('/month');
             } else {
-              router.replace('/Dashboard');
+              router.replace('/Analyze');
             }
           })
           .catch(() => {
-            router.replace('/Dashboard');
+            router.replace('/Analyze');
           });
       } else {
         router.replace('/Analyze');
@@ -69,12 +69,9 @@ const AuthScreen = () => {
       return;
     }
 
-    if (isNewUser) {
-      router.replace('/SurveyNameAge');
-      return;
-    }
-
-    router.replace('/SurveyNameAge');
+    // Even if survey wasn't completed yet, go directly to Hair Analysis (/Analyze)
+    // instead of bouncing back to the starting page.
+    router.replace('/Analyze');
   }, [user, authLoading, isNewUser, hasCompletedSurvey, cachedUserData, navigating, router]);
 
   const handleGoogleLogin = async () => {

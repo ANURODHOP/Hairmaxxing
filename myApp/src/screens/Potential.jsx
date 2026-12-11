@@ -109,7 +109,7 @@ export default function PotentialScreen() {
 
   return (
     <SafeAreaView style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A0E0A" />
+      <StatusBar barStyle="light-content" backgroundColor="#000000" />
       
       <View style={styles.header}>
         <Text style={styles.headerTitle}>YOUR POTENTIAL</Text>
@@ -118,28 +118,28 @@ export default function PotentialScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         {isLoading ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#8BC34A" />
+            <ActivityIndicator size="large" color="#00C853" />
             <Text style={styles.loadingText}>Calculating potential...</Text>
           </View>
         ) : error ? (
           <View style={styles.centerContainer}>
-            <Text style={styles.errorText}>⚠️ {error}</Text>
+            <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : data ? (
           <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
             
             <Text style={styles.introText}>
-              Based on your unique AI hair assessment, here is where you stand today and the peak aesthetic you can achieve.
+              Based on your hair assessment, here is where you stand today and the peak aesthetic you can achieve.
             </Text>
 
             {/* Starting Potential */}
             <View style={styles.card}>
               <View style={styles.badgeWrapper}>
-                <View style={[styles.badgeDot, { backgroundColor: '#6b7280' }]} />
+                <View style={[styles.badgeDot, { backgroundColor: '#8E8E93' }]} />
                 <Text style={styles.badgeText}>STARTING POTENTIAL</Text>
               </View>
               <Text style={styles.scoreText}>{data.present.toFixed(1)}<Text style={styles.scoreTotal}>/10</Text></Text>
-              <Text style={styles.cardDesc}>This is your baseline aesthetic score before starting the regimen.</Text>
+              <Text style={styles.cardDesc}>Your baseline hair health score before starting the regimen.</Text>
             </View>
 
             {/* Connection Arrow */}
@@ -150,11 +150,11 @@ export default function PotentialScreen() {
             {/* Final Potential */}
             <View style={[styles.card, styles.cardActive]}>
               <View style={styles.badgeWrapper}>
-                <View style={[styles.badgeDot, { backgroundColor: '#8BC34A' }]} />
+                <View style={[styles.badgeDot, { backgroundColor: '#00C853' }]} />
                 <Text style={styles.badgeTextActive}>FINAL POTENTIAL</Text>
               </View>
               <Text style={styles.scoreTextActive}>{data.future.toFixed(1)}<Text style={styles.scoreTotalActive}>/10</Text></Text>
-              <Text style={styles.cardDescActive}>The maximum genetic potential for your hair with 100% adherence to the protocol.</Text>
+              <Text style={styles.cardDescActive}>Your projected peak with 100% adherence to the 12-week protocol.</Text>
             </View>
 
             {/* Difference highlight */}
@@ -201,20 +201,19 @@ export default function PotentialScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#0A0E0A',
-    paddingVertical: 30
+    backgroundColor: '#000000',
   },
   header: {
     paddingVertical: 20,
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: 'rgba(255,255,255,0.07)',
   },
   headerTitle: {
     color: '#FFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
-    letterSpacing: 2,
+    letterSpacing: 2.2,
   },
   scroll: {
     padding: 24,
@@ -228,7 +227,7 @@ const styles = StyleSheet.create({
     minHeight: 400,
   },
   loadingText: {
-    color: '#8C9A8C',
+    color: '#8E8E93',
     marginTop: 16,
     fontSize: 14,
     fontWeight: '500',
@@ -243,29 +242,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   introText: {
-    color: '#8C9A8C',
+    color: '#8E8E93',
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
-    marginBottom: 30,
+    marginBottom: 28,
   },
   card: {
     width: '100%',
-    backgroundColor: '#111811',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: 20,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#1C2C1C',
+    borderColor: 'rgba(255,255,255,0.09)',
     alignItems: 'center',
   },
   cardActive: {
-    backgroundColor: 'rgba(139,195,74,0.08)',
-    borderColor: 'rgba(139,195,74,0.3)',
-    shadowColor: '#8BC34A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 5,
+    backgroundColor: 'rgba(0,200,83,0.08)',
+    borderColor: 'rgba(0,200,83,0.32)',
   },
   badgeWrapper: {
     flexDirection: 'row',
@@ -289,7 +283,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   badgeTextActive: {
-    color: '#8BC34A',
+    color: '#00C853',
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
@@ -307,9 +301,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: -1,
     marginBottom: 8,
-    textShadowColor: 'rgba(139,195,74,0.4)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 20,
   },
   scoreTotal: {
     fontSize: 24,
@@ -318,17 +309,17 @@ const styles = StyleSheet.create({
   },
   scoreTotalActive: {
     fontSize: 24,
-    color: '#8BC34A',
+    color: '#00C853',
     fontWeight: '600',
   },
   cardDesc: {
-    color: '#6b7280',
+    color: '#8E8E93',
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
   },
   cardDescActive: {
-    color: '#A3CBA3',
+    color: '#D1D5DB',
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
@@ -344,12 +335,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   deltaBox: {
-    marginTop: 30,
-    backgroundColor: '#8BC34A',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    marginTop: 28,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 22,
+    paddingVertical: 14,
     borderRadius: 100,
-    marginBottom: 40,
+    marginBottom: 36,
   },
   deltaText: {
     color: '#000',
@@ -358,20 +349,20 @@ const styles = StyleSheet.create({
   },
   metricsWrapper: {
     width: '100%',
-    backgroundColor: '#111811',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: 20,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#1C2C1C',
+    borderColor: 'rgba(255,255,255,0.09)',
   },
   metricsTitle: {
-    color: '#8C9A8C',
-    fontSize: 12,
+    color: '#8E8E93',
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 2,
     marginBottom: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#1C2C1C',
+    borderBottomColor: 'rgba(255,255,255,0.08)',
     paddingBottom: 10,
   },
   metricRow: {
@@ -380,10 +371,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.03)',
+    borderBottomColor: 'rgba(255,255,255,0.05)',
   },
   metricLabel: {
-    color: '#D0E8D0',
+    color: '#E5E7EB',
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -394,12 +385,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   metricOld: {
-    color: '#6b7280',
+    color: '#8E8E93',
     fontSize: 14,
     fontWeight: '700',
   },
   metricArrow: {
-    color: '#374151',
+    color: '#4B5563',
     fontSize: 14,
   },
   metricNew: {
@@ -408,14 +399,14 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   metricDelta: {
-    backgroundColor: 'rgba(139,195,74,0.15)',
+    backgroundColor: 'rgba(0,200,83,0.14)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
     marginLeft: 4,
   },
   metricDeltaText: {
-    color: '#8BC34A',
+    color: '#00C853',
     fontSize: 12,
     fontWeight: '800',
   }
