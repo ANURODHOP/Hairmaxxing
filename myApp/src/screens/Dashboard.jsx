@@ -7,15 +7,17 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  Image,
   Alert,
   Platform,
   useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import {
   Badge,
   Card,
@@ -23,6 +25,8 @@ import {
   SectionLabel,
   StudioButton,
 } from '../components/ui/Primitives';
+
+const MEMBERSHIP_HERO = require('../assets/editorial-membership.jpg');
 
 function showAlert(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -39,7 +43,7 @@ const FALLBACK_PLANS = [
     price: '$6.00',
     period: '/week',
     pricePerMonth: '24.00',
-    description: 'Billed weekly. Flexible short-term access.',
+    description: 'Flexible short-term access',
     rawPackage: null,
   },
   {
@@ -48,7 +52,7 @@ const FALLBACK_PLANS = [
     price: '$22.00',
     period: '/month',
     pricePerMonth: '22.00',
-    description: 'Billed monthly. Recommended for steady tracking.',
+    description: 'Recommended for steady tracking',
     badge: 'Most Popular',
     rawPackage: null,
   },
@@ -58,7 +62,7 @@ const FALLBACK_PLANS = [
     price: '$59.00',
     period: '/3 months',
     pricePerMonth: '19.67',
-    description: 'Billed quarterly. Matches the full 90-day protocol.',
+    description: 'Matches the full 90-day protocol',
     badge: 'Best Value',
     rawPackage: null,
   },
@@ -67,23 +71,23 @@ const FALLBACK_PLANS = [
 const DELIVERABLES = [
   {
     icon: 'scan-outline',
-    title: 'Three-Angle Assessment',
-    desc: 'Structured scoring across hairline, density, thickness, scalp health, shed control, and DHT blocking.',
+    title: 'Three-Angle Clinical Scoring',
+    desc: 'Hairline, density, caliber, scalp health, shed control & DHT defense.',
   },
   {
-    icon: 'trending-up-outline',
+    icon: 'analytics-outline',
     title: '12-Week Growth Trajectory',
-    desc: 'Baseline-to-target projections updated as you complete weekly milestone check-ins.',
+    desc: 'Interactive radar and weekly projections updated with each check-in.',
   },
   {
     icon: 'calendar-outline',
-    title: '90-Day Daily Protocol',
-    desc: 'Personalized routine with scheduled wash days, targeted treatments, and offline sync.',
+    title: '90-Day Tailored Protocol',
+    desc: 'Wash cadence, targeted treatments, and seamless offline persistence.',
   },
   {
     icon: 'document-text-outline',
-    title: 'Weekly Progress Reviews',
-    desc: 'Structured summaries reviewing consistency, milestones, and focus areas each week.',
+    title: 'Editorial Weekly Reviews',
+    desc: 'Structured summaries tracking consistency, wins & focus areas.',
   },
 ];
 
@@ -92,6 +96,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const [packages] = useState(FALLBACK_PLANS);
   const [selectedPackageId, setSelectedPackageId] = useState('__monthly');
@@ -172,7 +177,11 @@ export default function Dashboard() {
       <StatusBar barStyle="light-content" backgroundColor={STUDIO.bg} />
 
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, isDesktop && styles.scrollDesktop]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isTiny && styles.scrollTiny,
+          isDesktop && styles.scrollDesktop,
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.shell}>
@@ -182,7 +191,7 @@ export default function Dashboard() {
               style={styles.backBtn}
               hitSlop={10}
             >
-              <Ionicons name="arrow-back" size={18} color={STUDIO.textSecondary} />
+              <Ionicons name="arrow-back" size={16} color={STUDIO.textSecondary} />
               <Text style={styles.backTxt}>Analysis</Text>
             </TouchableOpacity>
             <View style={styles.brandInline}>
@@ -194,16 +203,30 @@ export default function Dashboard() {
           </View>
 
           <View style={[styles.layout, isDesktop ? styles.layoutRow : styles.layoutCol]}>
-            {/* Left column: Program overview & deliverables */}
+            {/* Left Editorial Showcase */}
             <View style={[styles.leftCol, isDesktop && { flex: 1.05 }]}>
-              <Badge label="MEMBERSHIP" tone="brand" />
-              <Text style={styles.title}>HairMaxxing Pro</Text>
-              <Text style={styles.subtitle}>
-                Access the full 90-day care protocol, weekly progress reviews, and longitudinal
-                density tracking built on top of your baseline report.
-              </Text>
+              <View style={[styles.photoCard, STUDIO.shadowLift]}>
+                <Image
+                  source={MEMBERSHIP_HERO}
+                  style={styles.photoImg}
+                  resizeMode="cover"
+                />
+                <LinearGradient
+                  colors={['rgba(15,14,13,0.06)', 'rgba(15,14,13,0.88)']}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View style={styles.photoCaption}>
+                  <Badge label="MEMBERSHIP" tone="cream" />
+                  <Text style={[styles.heroTitle, isTiny && { fontSize: 28 }]}>
+                    HairMaxxing Pro
+                  </Text>
+                  <Text style={styles.heroSub}>
+                    Your full 90-day care atelier, clinical check-ins &amp; weekly intelligence.
+                  </Text>
+                </View>
+              </View>
 
-              <Card style={styles.deliverablesCard} padded={false}>
+              <Card padded={false} style={styles.deliverablesCard}>
                 {DELIVERABLES.map((item, idx) => (
                   <View
                     key={item.title}
@@ -213,9 +236,9 @@ export default function Dashboard() {
                     ]}
                   >
                     <View style={styles.deliverableIcon}>
-                      <Ionicons name={item.icon} size={17} color={STUDIO.brand} />
+                      <Ionicons name={item.icon} size={17} color={STUDIO.brandBright} />
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.deliverableTitle}>{item.title}</Text>
                       <Text style={styles.deliverableDesc}>{item.desc}</Text>
                     </View>
@@ -224,10 +247,13 @@ export default function Dashboard() {
               </Card>
             </View>
 
-            {/* Right column: Plan selector & checkout CTA */}
+            {/* Right Cream Membership Card */}
             <View style={[styles.rightCol, isDesktop && { flex: 0.95 }]}>
-              <Card style={styles.planPanel}>
-                <SectionLabel style={{ marginBottom: 14 }}>Choose Your Plan</SectionLabel>
+              <Card variant="cream" style={styles.planPanel}>
+                <SectionLabel onCream style={{ marginBottom: 4 }}>
+                  Membership Tier
+                </SectionLabel>
+                <Text style={styles.panelTitle}>Choose Your Plan</Text>
 
                 <View style={styles.planList}>
                   {displayPlans.map((pkg) => {
@@ -244,23 +270,57 @@ export default function Dashboard() {
                             <View style={[styles.radioOuter, isSelected && styles.radioOuterActive]}>
                               {isSelected ? <View style={styles.radioInner} /> : null}
                             </View>
-                            <Text style={styles.planName}>{pkg.title}</Text>
+                            <Text style={[styles.planName, isSelected && { color: STUDIO.text }]}>
+                              {pkg.title}
+                            </Text>
                           </View>
                           {pkg.badge ? (
-                            <Badge
-                              label={pkg.badge}
-                              tone={isSelected ? 'brand' : 'neutral'}
-                            />
+                            <View
+                              style={[
+                                styles.planBadge,
+                                isSelected ? styles.planBadgeActive : styles.planBadgeIdle,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.planBadgeTxt,
+                                  { color: isSelected ? '#18130E' : STUDIO.inkOnCream },
+                                ]}
+                              >
+                                {pkg.badge}
+                              </Text>
+                            </View>
                           ) : null}
                         </View>
 
                         <View style={styles.planPriceBlock}>
                           <View style={styles.priceLine}>
-                            <Text style={[styles.planPrice, STUDIO.tabular]}>{pkg.price}</Text>
-                            <Text style={styles.planInterval}>{pkg.period}</Text>
+                            <Text
+                              style={[
+                                styles.planPrice,
+                                STUDIO.tabular,
+                                isSelected && { color: STUDIO.text },
+                              ]}
+                            >
+                              {pkg.price}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.planInterval,
+                                isSelected && { color: STUDIO.textSecondary },
+                              ]}
+                            >
+                              {pkg.period}
+                            </Text>
                           </View>
-                          <Text style={[styles.planSub, STUDIO.tabular]}>
-                            ${pkg.pricePerMonth}/month effective · {pkg.description}
+                          <Text
+                            style={[
+                              styles.planSub,
+                              STUDIO.tabular,
+                              isSelected && { color: STUDIO.textSecondary },
+                            ]}
+                          >
+                            ${pkg.pricePerMonth}/mo effective · {pkg.description}
                           </Text>
                         </View>
                       </TouchableOpacity>
@@ -270,6 +330,7 @@ export default function Dashboard() {
 
                 <StudioButton
                   label="Unlock Premium →"
+                  variant="copper"
                   onPress={handleSubscribe}
                   loading={loading}
                   disabled={packagesLoading}
@@ -279,11 +340,11 @@ export default function Dashboard() {
 
                 <StudioButton
                   label="Restore purchases"
-                  variant="ghost"
+                  variant="creamOutline"
                   onPress={handleRestorePurchases}
                   disabled={loading || packagesLoading}
                   fullWidth
-                  style={{ marginTop: 6 }}
+                  style={{ marginTop: 8 }}
                 />
 
                 <Text style={styles.termsText}>
@@ -305,13 +366,16 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 18,
-    paddingTop: 20,
+    paddingHorizontal: 16,
+    paddingTop: 16,
     paddingBottom: 40,
+  },
+  scrollTiny: {
+    paddingHorizontal: 12,
   },
   scrollDesktop: {
     paddingHorizontal: 36,
-    paddingTop: 32,
+    paddingTop: 28,
     paddingBottom: 56,
   },
   shell: {
@@ -323,26 +387,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: 20,
-    marginBottom: 28,
+    paddingBottom: 16,
+    marginBottom: 22,
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
   backBtn: {
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: STUDIO.radius.md,
+    paddingHorizontal: 12,
+    borderRadius: STUDIO.radius.pill,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.borderStrong,
     backgroundColor: STUDIO.surface,
     ...STUDIO.webPointer,
   },
   backTxt: {
     color: STUDIO.textSecondary,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   brandInline: {
@@ -354,23 +418,25 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: STUDIO.radius.sm,
-    backgroundColor: STUDIO.text,
+    backgroundColor: STUDIO.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandMarkTxt: {
-    color: STUDIO.textInverse,
-    fontSize: 13,
-    fontWeight: '800',
+    color: '#18130E',
+    fontFamily: FONTS.serif,
+    fontSize: 14,
+    fontWeight: '700',
   },
   brandName: {
     color: STUDIO.text,
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontFamily: FONTS.serif,
+    fontSize: 17,
+    fontWeight: '500',
   },
+
   layout: {
-    gap: 28,
+    gap: 20,
   },
   layoutRow: {
     flexDirection: 'row',
@@ -380,30 +446,53 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   leftCol: {
-    gap: 14,
+    gap: 16,
   },
-  title: {
+
+  photoCard: {
+    width: '100%',
+    aspectRatio: 16 / 10,
+    minHeight: 200,
+    borderRadius: STUDIO.radius.xl,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: STUDIO.surface,
+    borderWidth: 1,
+    borderColor: STUDIO.borderStrong,
+    justifyContent: 'flex-end',
+  },
+  photoImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+  photoCaption: {
+    padding: 20,
+    gap: 8,
+  },
+  heroTitle: {
     color: STUDIO.text,
+    fontFamily: FONTS.serif,
     fontSize: 34,
-    fontWeight: '700',
-    letterSpacing: -0.9,
-    lineHeight: 40,
+    fontWeight: '500',
+    letterSpacing: -0.6,
+    lineHeight: 38,
   },
-  subtitle: {
-    color: STUDIO.textSecondary,
-    fontSize: 14.5,
-    lineHeight: 22,
-    maxWidth: 460,
+  heroSub: {
+    color: 'rgba(246, 241, 233, 0.84)',
+    fontSize: 13.5,
+    lineHeight: 20,
+    maxWidth: 420,
   },
+
   deliverablesCard: {
-    marginTop: 10,
     overflow: 'hidden',
   },
   deliverableRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 14,
-    padding: 18,
+    gap: 13,
+    padding: 16,
   },
   deliverableBorder: {
     borderBottomWidth: 1,
@@ -413,50 +502,59 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: STUDIO.radius.md,
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: STUDIO.brandSoft,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   deliverableTitle: {
     color: STUDIO.text,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '600',
-    marginBottom: 3,
+    marginBottom: 2,
   },
   deliverableDesc: {
     color: STUDIO.textSecondary,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 17,
   },
+
   rightCol: {
     width: '100%',
   },
   planPanel: {
     padding: 22,
   },
+  panelTitle: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 26,
+    fontWeight: '500',
+    marginBottom: 16,
+  },
   planList: {
     gap: 10,
   },
   planCard: {
-    borderWidth: 1,
-    borderColor: STUDIO.border,
-    backgroundColor: STUDIO.surfaceInset,
+    borderWidth: 1.5,
+    borderColor: 'rgba(26, 22, 19, 0.14)',
+    backgroundColor: 'rgba(26, 22, 19, 0.03)',
     borderRadius: STUDIO.radius.md,
-    padding: 16,
-    gap: 10,
+    padding: 15,
+    gap: 8,
     ...STUDIO.webPointer,
   },
   planCardSelected: {
-    borderColor: STUDIO.brandBorder,
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: '#1A1613',
+    borderColor: '#1A1613',
   },
   planHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 8,
   },
   planTitleRow: {
     flexDirection: 'row',
@@ -468,7 +566,7 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: STUDIO.borderStrong,
+    borderColor: 'rgba(26, 22, 19, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -482,13 +580,30 @@ const styles = StyleSheet.create({
     backgroundColor: STUDIO.brand,
   },
   planName: {
-    color: STUDIO.text,
+    color: STUDIO.inkOnCream,
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  planBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: STUDIO.radius.pill,
+  },
+  planBadgeActive: {
+    backgroundColor: STUDIO.brand,
+  },
+  planBadgeIdle: {
+    backgroundColor: 'rgba(26, 22, 19, 0.08)',
+  },
+  planBadgeTxt: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
   planPriceBlock: {
     paddingLeft: 28,
-    gap: 4,
+    gap: 3,
   },
   priceLine: {
     flexDirection: 'row',
@@ -496,25 +611,26 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   planPrice: {
-    color: STUDIO.text,
-    fontSize: 22,
-    fontWeight: '700',
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 26,
+    fontWeight: '600',
     letterSpacing: -0.5,
   },
   planInterval: {
-    color: STUDIO.textMuted,
+    color: STUDIO.mutedOnCream,
     fontSize: 12.5,
   },
   planSub: {
-    color: STUDIO.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
+    color: STUDIO.mutedOnCream,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   termsText: {
-    color: STUDIO.textMuted,
+    color: STUDIO.mutedOnCream,
     fontSize: 11.5,
     textAlign: 'center',
-    marginTop: 10,
+    marginTop: 12,
     lineHeight: 16,
   },
 });

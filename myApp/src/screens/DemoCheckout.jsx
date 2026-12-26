@@ -9,12 +9,13 @@ import {
   StatusBar,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import { Badge, Card, SectionLabel, StudioButton } from '../components/ui/Primitives';
 
 const PAYMENT_METHODS = [
@@ -25,6 +26,8 @@ const PAYMENT_METHODS = [
 
 const DemoCheckout = () => {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
   const { refreshUserStatus } = useAuth();
   const { planId, price, title } = useLocalSearchParams();
   const [loading, setLoading] = useState(false);
@@ -64,34 +67,39 @@ const DemoCheckout = () => {
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={STUDIO.bg} />
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.scroll, isTiny && { paddingHorizontal: 12 }]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.shell}>
           {success ? (
-            <Card style={styles.card}>
+            <Card variant="cream" style={styles.card}>
               <View style={styles.successIconWrap}>
                 <Ionicons name="checkmark" size={26} color={STUDIO.positive} />
               </View>
               <Text style={styles.successTitle}>Payment Successful</Text>
               <Text style={styles.successSub}>
-                Your HairMaxxing Pro workspace is active. You can begin Day 1 of your protocol now.
+                Your HairMaxxing Pro workspace is active. Begin Day 1 of your protocol whenever ready.
               </Text>
 
               <View style={styles.receiptBox}>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Reference</Text>
-                  <Text style={[styles.receiptMono, STUDIO.tabular]}>{txId}</Text>
+                  <Text style={[styles.receiptMono, STUDIO.tabular]} numberOfLines={1}>
+                    {txId}
+                  </Text>
                 </View>
-                <View style={styles.divider} />
+                <View style={styles.receiptDivider} />
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Plan</Text>
                   <Text style={styles.receiptValue}>{displayTitle}</Text>
                 </View>
-                <View style={styles.divider} />
+                <View style={styles.receiptDivider} />
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Amount</Text>
                   <Text style={[styles.receiptValue, STUDIO.tabular]}>{displayPrice}</Text>
                 </View>
-                <View style={styles.divider} />
+                <View style={styles.receiptDivider} />
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Status</Text>
                   <Badge label="Active" tone="positive" />
@@ -100,6 +108,7 @@ const DemoCheckout = () => {
 
               <StudioButton
                 label="Continue"
+                variant="copper"
                 icon="arrow-forward"
                 onPress={handleContinue}
                 fullWidth
@@ -116,17 +125,19 @@ const DemoCheckout = () => {
               </View>
 
               <Card style={styles.card}>
-                <View style={styles.orderHeader}>
-                  <View>
-                    <SectionLabel>Order Summary</SectionLabel>
-                    <Text style={styles.planTitle}>HairMaxxing Pro — {displayTitle}</Text>
+                <Card variant="cream" style={styles.orderBox}>
+                  <View style={styles.orderHeader}>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <SectionLabel onCream>Order Summary</SectionLabel>
+                      <Text style={styles.planTitle}>HairMaxxing Pro — {displayTitle}</Text>
+                    </View>
+                    <Text style={[styles.planPrice, STUDIO.tabular]}>{displayPrice}</Text>
                   </View>
-                  <Text style={[styles.planPrice, STUDIO.tabular]}>{displayPrice}</Text>
-                </View>
+                </Card>
 
-                <View style={styles.divider} />
-
-                <SectionLabel style={{ marginBottom: 12 }}>Payment Method</SectionLabel>
+                <SectionLabel style={{ marginTop: 20, marginBottom: 12 }}>
+                  Payment Method
+                </SectionLabel>
                 <View style={styles.methodList}>
                   {PAYMENT_METHODS.map((m) => {
                     const active = method === m.id;
@@ -142,10 +153,10 @@ const DemoCheckout = () => {
                         </View>
                         <Ionicons
                           name={m.icon}
-                          size={18}
-                          color={active ? STUDIO.brand : STUDIO.textSecondary}
+                          size={19}
+                          color={active ? STUDIO.brandBright : STUDIO.textSecondary}
                         />
-                        <View style={{ flex: 1 }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={styles.methodTitle}>{m.label}</Text>
                           <Text style={styles.methodSub}>{m.sub}</Text>
                         </View>
@@ -181,6 +192,7 @@ const DemoCheckout = () => {
 
                 <StudioButton
                   label={`Pay ${displayPrice}`}
+                  variant="copper"
                   onPress={handlePay}
                   loading={loading}
                   fullWidth
@@ -199,7 +211,7 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
     paddingHorizontal: 18,
-    paddingVertical: 32,
+    paddingVertical: 28,
     justifyContent: 'center',
   },
   shell: {
@@ -211,56 +223,59 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 18,
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
   },
   backBtn: {
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: STUDIO.radius.md,
+    paddingHorizontal: 12,
+    borderRadius: STUDIO.radius.pill,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.borderStrong,
     backgroundColor: STUDIO.surface,
     ...STUDIO.webPointer,
   },
   backTxt: {
     color: STUDIO.textSecondary,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   card: {
-    padding: 24,
+    padding: 20,
+  },
+  orderBox: {
+    padding: 18,
   },
   orderHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: 10,
   },
   planTitle: {
-    color: STUDIO.text,
-    fontSize: 16,
-    fontWeight: '600',
-    marginTop: 6,
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 20,
+    fontWeight: '500',
+    marginTop: 4,
   },
   planPrice: {
-    color: STUDIO.text,
-    fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.6,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: STUDIO.borderSubtle,
-    marginVertical: 18,
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 28,
+    fontWeight: '600',
   },
   methodList: {
-    gap: 8,
+    gap: 9,
     marginBottom: 14,
   },
   methodRow: {
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -269,7 +284,7 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.border,
     borderRadius: STUDIO.radius.md,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
     ...STUDIO.webPointer,
   },
   methodRowActive: {
@@ -277,9 +292,9 @@ const styles = StyleSheet.create({
     backgroundColor: STUDIO.surfaceElevated,
   },
   radio: {
-    width: 17,
-    height: 17,
-    borderRadius: 8.5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1.5,
     borderColor: STUDIO.borderStrong,
     alignItems: 'center',
@@ -289,9 +304,9 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.brand,
   },
   radioDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: STUDIO.brand,
   },
   methodTitle: {
@@ -301,7 +316,7 @@ const styles = StyleSheet.create({
   },
   methodSub: {
     color: STUDIO.textMuted,
-    fontSize: 12,
+    fontSize: 11.5,
     marginTop: 1,
   },
   cardDetailsBox: {
@@ -310,27 +325,27 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.border,
     borderRadius: STUDIO.radius.md,
     padding: 14,
-    marginBottom: 16,
+    marginBottom: 14,
     gap: 10,
   },
   fieldLabel: {
     color: STUDIO.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
     marginBottom: 3,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
   fieldMono: {
     color: STUDIO.text,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '600',
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
-    letterSpacing: 0.8,
+    fontFamily: FONTS.mono,
+    letterSpacing: 0.7,
   },
   cardMetaRow: {
     flexDirection: 'row',
-    gap: 32,
+    gap: 28,
   },
   noticeBox: {
     flexDirection: 'row',
@@ -341,7 +356,7 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.warningBorder,
     borderRadius: STUDIO.radius.md,
     padding: 12,
-    marginBottom: 18,
+    marginBottom: 16,
   },
   noticeTxt: {
     color: STUDIO.warning,
@@ -350,59 +365,66 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   successIconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: STUDIO.positiveSoft,
     borderWidth: 1,
     borderColor: STUDIO.positiveBorder,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   successTitle: {
-    color: STUDIO.text,
-    fontSize: 22,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 28,
+    fontWeight: '500',
     textAlign: 'center',
   },
   successSub: {
-    color: STUDIO.textSecondary,
+    color: STUDIO.mutedOnCream,
     fontSize: 13.5,
     lineHeight: 20,
     textAlign: 'center',
     marginTop: 6,
-    marginBottom: 22,
+    marginBottom: 20,
   },
   receiptBox: {
-    backgroundColor: STUDIO.surfaceInset,
+    backgroundColor: 'rgba(26, 22, 19, 0.05)',
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.creamBorder,
     borderRadius: STUDIO.radius.md,
     padding: 16,
-    marginBottom: 22,
+    marginBottom: 20,
   },
   receiptRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
   receiptLabel: {
-    color: STUDIO.textMuted,
-    fontSize: 13,
+    color: STUDIO.mutedOnCream,
+    fontSize: 12.5,
   },
   receiptValue: {
-    color: STUDIO.text,
+    color: STUDIO.inkOnCream,
     fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   receiptMono: {
-    color: STUDIO.text,
-    fontSize: 12.5,
+    color: STUDIO.inkOnCream,
+    fontSize: 12,
     fontWeight: '600',
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    fontFamily: FONTS.mono,
+    flexShrink: 1,
+  },
+  receiptDivider: {
+    height: 1,
+    backgroundColor: STUDIO.creamBorder,
+    marginVertical: 12,
   },
 });
 

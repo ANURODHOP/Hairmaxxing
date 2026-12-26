@@ -15,12 +15,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { uploadMilestonePhoto } from '../components/callables';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
   Card,
   ProgressBar,
+  RingProgress,
   SectionLabel,
   StudioButton,
 } from '../components/ui/Primitives';
@@ -44,14 +45,11 @@ const nodeStatus = (d: number, totalDays: number): StatusType => {
   return 'locked';
 };
 
-// ─── Milestone Gate Modal ─────────────────────────────────────────────────────
-interface MilestoneGateProps {
+const MilestoneGateModal: React.FC<{
   visible: boolean;
   day: number;
   onDismiss: () => void;
-}
-
-const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDismiss }) => {
+}> = ({ visible, day, onDismiss }) => {
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const opacAnim = useRef(new Animated.Value(0)).current;
@@ -111,7 +109,7 @@ const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDism
       <View style={mgStyles.overlay}>
         <Animated.View style={[mgStyles.card, { opacity: opacAnim }]}>
           <View style={mgStyles.iconWrap}>
-            <Ionicons name="camera-outline" size={24} color={STUDIO.brand} />
+            <Ionicons name="camera-outline" size={24} color={STUDIO.brandBright} />
           </View>
           <Text style={mgStyles.title}>Milestone Check-In · Day {day}</Text>
           <Text style={mgStyles.desc}>
@@ -122,20 +120,17 @@ const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDism
           {result ? (
             <>
               <View style={mgStyles.metricBox}>
-                <SectionLabel style={{ color: STUDIO.brand, marginBottom: 6 }}>
+                <SectionLabel style={{ color: STUDIO.brandBright, marginBottom: 6 }}>
                   Recorded Insight
                 </SectionLabel>
                 <Text style={mgStyles.metricText}>{result}</Text>
               </View>
-              <StudioButton
-                label="Continue to Tasks →"
-                onPress={onDismiss}
-                fullWidth
-              />
+              <StudioButton label="Continue to Tasks →" variant="copper" onPress={onDismiss} fullWidth />
             </>
           ) : (
             <StudioButton
               label="Upload Progress Photo"
+              variant="copper"
               icon="cloud-upload-outline"
               iconPosition="left"
               onPress={handleUpload}
@@ -144,34 +139,35 @@ const MilestoneGateModal: React.FC<MilestoneGateProps> = ({ visible, day, onDism
             />
           )}
 
-          <StudioButton
-            label="Skip for now"
-            variant="ghost"
-            onPress={onDismiss}
-            style={{ marginTop: 8 }}
-          />
+          <StudioButton label="Skip for now" variant="ghost" onPress={onDismiss} style={{ marginTop: 6 }} />
         </Animated.View>
       </View>
     </Modal>
   );
 };
 
-// ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function DayProgressScreen() {
   const params = useLocalSearchParams<{ days?: string }>();
   const totalDays = Math.max(1, Math.min(parseInt(params.days ?? '1', 10) || 1, 30));
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
-  const isTablet = width >= STUDIO.layout.tabletBreakpoint && !isDesktop;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const { month, phase } = getMonthInfo(totalDays);
   const completedDays = Math.max(0, totalDays - 1);
   const pct = Math.min(Math.round((totalDays / TOTAL_DAYS) * 100), 100);
   const [gateVisible, setGateVisible] = useState(isMilestone(totalDays));
 
-  const cols = isDesktop || isTablet ? 6 : 5;
-  const tileBasis = cols === 6 ? '15.6%' : '18.2%';
+  // Responsive grid calculation — guarantees 0 horizontal overflow down to 320px
+  const cols = isDesktop ? 6 : 5;
+  const gap = isTiny ? 6 : 10;
+  const horizontalPad = isDesktop ? 72 : isTiny ? 24 : 32;
+  const availableW = Math.max(
+    260,
+    Math.min(STUDIO.layout.maxContentWidth, width - (isDesktop ? STUDIO.layout.sidebarWidth : 0) - horizontalPad)
+  );
+  const tileWidth = Math.floor((availableW - gap * (cols - 1)) / cols);
 
   const handleNodePress = useCallback(
     (day: number) => {
@@ -206,46 +202,59 @@ export default function DayProgressScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+        contentContainerStyle={[
+          styles.scrollOuter,
+          isTiny && styles.scrollOuterTiny,
+          isDesktop && styles.scrollOuterDesktop,
+        ]}
       >
         <View style={styles.container}>
           {/* Header */}
           <View style={styles.header}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backBtn}
-              hitSlop={10}
-            >
-              <Ionicons name="arrow-back" size={18} color={STUDIO.textSecondary} />
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
+              <Ionicons name="arrow-back" size={18} color={STUDIO.text} />
             </TouchableOpacity>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <SectionLabel>{phase}</SectionLabel>
-              <Text style={styles.title}>Month {month} Schedule</Text>
+              <Text style={[styles.title, isTiny && { fontSize: 22 }]} numberOfLines={1}>
+                {isTiny ? `Month ${month}` : `Month ${month} Schedule`}
+              </Text>
             </View>
-            <Badge label={`Day ${totalDays} / 30`} tone="brand" />
+            <Badge label={`D${totalDays} / 30`} tone="brand" />
           </View>
 
-          {/* Summary Progress Bar */}
-          <Card style={styles.summaryCard}>
+          {/* Cream Editorial Summary Card */}
+          <Card variant="cream" style={styles.summaryCard}>
             <View style={styles.summaryTop}>
-              <View>
-                <Text style={styles.summaryLabel}>Month Completion</Text>
+              <View style={{ flex: 1, minWidth: 140 }}>
+                <SectionLabel onCream>Month Completion</SectionLabel>
+                <Text style={styles.summaryHeadline}>
+                  {completedDays} logged · {TOTAL_DAYS - totalDays} remaining
+                </Text>
                 <Text style={styles.summarySub}>
-                  {completedDays} completed · 1 active · {TOTAL_DAYS - totalDays} upcoming
+                  Milestone photo check-ins occur on Days 7, 14, 21 &amp; 28.
                 </Text>
               </View>
-              <Text style={[styles.summaryPct, STUDIO.tabular]}>{pct}%</Text>
+              <RingProgress
+                percent={pct}
+                size={isTiny ? 56 : 66}
+                strokeWidth={5}
+                color={STUDIO.brand}
+                trackColor="rgba(26,22,19,0.12)"
+              >
+                <Text style={[styles.ringPctCream, STUDIO.tabular]}>{pct}%</Text>
+              </RingProgress>
             </View>
             <ProgressBar
               percent={pct}
               color={STUDIO.brand}
-              height={4}
-              trackColor={STUDIO.borderSubtle}
+              height={5}
+              trackColor="rgba(26,22,19,0.10)"
             />
           </Card>
 
-          {/* 30-Day Grid */}
-          <View style={styles.grid}>
+          {/* Responsive 30-Day Grid */}
+          <View style={[styles.grid, { gap }]}>
             {daysList.map((day) => {
               const status = nodeStatus(day, totalDays);
               const mile = isMilestone(day);
@@ -258,13 +267,14 @@ export default function DayProgressScreen() {
                   key={day}
                   testID={`day-node-${day}`}
                   onPress={() => handleNodePress(day)}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
                   style={[
                     styles.dayTile,
-                    { width: tileBasis, flexGrow: 1 },
+                    { width: tileWidth, minHeight: isTiny ? 56 : 74 },
                     isComp && styles.dayTileDone,
                     isCur && styles.dayTileCurrent,
                     isLock && styles.dayTileLocked,
+                    isTiny && { paddingVertical: 8, paddingHorizontal: 6 },
                   ]}
                 >
                   <View style={styles.dayTopRow}>
@@ -272,22 +282,23 @@ export default function DayProgressScreen() {
                       style={[
                         styles.dayNum,
                         STUDIO.tabular,
+                        isTiny && { fontSize: 14 },
                         isComp && { color: STUDIO.positive },
-                        isCur && { color: STUDIO.brand },
+                        isCur && { color: STUDIO.inkOnCream },
                         isLock && { color: STUDIO.textMuted },
                       ]}
                     >
                       {day}
                     </Text>
                     {isComp ? (
-                      <Ionicons name="checkmark-circle" size={14} color={STUDIO.positive} />
+                      <Ionicons name="checkmark-circle" size={isTiny ? 12 : 14} color={STUDIO.positive} />
                     ) : mile ? (
                       <Ionicons
                         name="camera-outline"
-                        size={13}
-                        color={isCur ? STUDIO.brand : STUDIO.textMuted}
+                        size={isTiny ? 11 : 13}
+                        color={isCur ? STUDIO.brandDeep : STUDIO.textMuted}
                       />
-                    ) : isLock ? (
+                    ) : isLock && !isTiny ? (
                       <Ionicons name="lock-closed-outline" size={11} color={STUDIO.textMuted} />
                     ) : null}
                   </View>
@@ -295,13 +306,14 @@ export default function DayProgressScreen() {
                   <Text
                     style={[
                       styles.dayTag,
+                      isTiny && { fontSize: 9 },
                       isComp && { color: STUDIO.textSecondary },
-                      isCur && { color: STUDIO.brand },
+                      isCur && { color: STUDIO.brandDeep, fontWeight: '700' },
                       isLock && { color: STUDIO.textMuted },
                     ]}
                     numberOfLines={1}
                   >
-                    {isCur ? 'Today' : mile ? 'Check-in' : isComp ? 'Logged' : 'Locked'}
+                    {isCur ? 'Today' : mile ? (isTiny ? 'Photo' : 'Check-in') : isComp ? 'Done' : isTiny ? '—' : 'Locked'}
                   </Text>
                 </TouchableOpacity>
               );
@@ -315,21 +327,12 @@ export default function DayProgressScreen() {
               <Text style={styles.legendTxt}>Completed</Text>
             </View>
             <View style={styles.legendItem}>
-              <View
-                style={[
-                  styles.legendDot,
-                  { borderWidth: 1.5, borderColor: STUDIO.brand, backgroundColor: STUDIO.brandSoft },
-                ]}
-              />
-              <Text style={styles.legendTxt}>Current Day</Text>
+              <View style={[styles.legendDot, { backgroundColor: STUDIO.cream }]} />
+              <Text style={styles.legendTxt}>Today</Text>
             </View>
             <View style={styles.legendItem}>
-              <Ionicons name="camera-outline" size={13} color={STUDIO.textSecondary} />
-              <Text style={styles.legendTxt}>Milestone Photo (D7, 14, 21, 28)</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: STUDIO.border }]} />
-              <Text style={styles.legendTxt}>Locked</Text>
+              <Ionicons name="camera-outline" size={13} color={STUDIO.brandBright} />
+              <Text style={styles.legendTxt}>Milestone Photo</Text>
             </View>
           </View>
 
@@ -337,9 +340,11 @@ export default function DayProgressScreen() {
           <View style={styles.ctaRow}>
             <StudioButton
               label={`Open Day ${totalDays} Checklist`}
+              variant="copper"
               icon="arrow-forward"
               onPress={() => handleNodePress(totalDays)}
-              style={{ minWidth: 220 }}
+              fullWidth={width < 520}
+              style={width >= 520 ? { minWidth: 240 } : undefined}
             />
           </View>
         </View>
@@ -351,15 +356,15 @@ export default function DayProgressScreen() {
 const mgStyles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    backgroundColor: 'rgba(10, 9, 8, 0.82)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 18,
   },
   card: {
     backgroundColor: STUDIO.surface,
     borderRadius: STUDIO.radius.xl,
-    padding: 26,
+    padding: 24,
     width: '100%',
     maxWidth: 420,
     alignItems: 'center',
@@ -367,21 +372,21 @@ const mgStyles = StyleSheet.create({
     borderColor: STUDIO.borderStrong,
   },
   iconWrap: {
-    width: 50,
-    height: 50,
+    width: 54,
+    height: 54,
     borderRadius: STUDIO.radius.lg,
     backgroundColor: STUDIO.brandSoft,
     borderWidth: 1,
     borderColor: STUDIO.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
     color: STUDIO.text,
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    fontFamily: FONTS.serif,
+    fontSize: 22,
+    fontWeight: '500',
     marginBottom: 8,
     textAlign: 'center',
   },
@@ -390,7 +395,7 @@ const mgStyles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 20,
     textAlign: 'center',
-    marginBottom: 22,
+    marginBottom: 20,
   },
   metricBox: {
     backgroundColor: STUDIO.surfaceElevated,
@@ -415,83 +420,91 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 40,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
     maxWidth: STUDIO.layout.maxContentWidth,
     alignSelf: 'center',
-    gap: 20,
+    gap: 18,
   },
 
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingBottom: 18,
+    gap: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
   backBtn: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: STUDIO.radius.md,
     backgroundColor: STUDIO.surface,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
     ...STUDIO.webPointer,
   },
   title: {
     color: STUDIO.text,
-    fontSize: 22,
-    fontWeight: '700',
+    fontFamily: FONTS.serif,
+    fontSize: 26,
+    fontWeight: '500',
     letterSpacing: -0.4,
-    marginTop: 2,
+    marginTop: 1,
   },
 
   summaryCard: {
     padding: 18,
-    gap: 12,
+    gap: 14,
   },
   summaryTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 14,
   },
-  summaryLabel: {
-    color: STUDIO.text,
-    fontSize: 14,
-    fontWeight: '600',
+  summaryHeadline: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 20,
+    fontWeight: '500',
+    marginTop: 4,
   },
   summarySub: {
-    color: STUDIO.textMuted,
+    color: STUDIO.mutedOnCream,
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 3,
+    lineHeight: 17,
   },
-  summaryPct: {
-    color: STUDIO.brand,
-    fontSize: 18,
+  ringPctCream: {
+    color: STUDIO.inkOnCream,
+    fontSize: 13,
     fontWeight: '700',
   },
 
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    justifyContent: 'flex-start',
   },
   dayTile: {
     backgroundColor: STUDIO.surface,
     borderWidth: 1,
     borderColor: STUDIO.border,
     borderRadius: STUDIO.radius.md,
-    paddingVertical: 12,
+    paddingVertical: 11,
     paddingHorizontal: 10,
-    minHeight: 68,
     justifyContent: 'space-between',
     ...STUDIO.webPointer,
   },
@@ -500,26 +513,26 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.positiveBorder,
   },
   dayTileCurrent: {
-    backgroundColor: STUDIO.surfaceElevated,
-    borderColor: STUDIO.brand,
-    borderWidth: 1.5,
+    backgroundColor: STUDIO.cream,
+    borderColor: STUDIO.cream,
   },
   dayTileLocked: {
-    opacity: 0.52,
+    opacity: 0.56,
   },
   dayTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 2,
   },
   dayNum: {
     fontSize: 16,
     fontWeight: '700',
   },
   dayTag: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '600',
-    marginTop: 6,
+    marginTop: 4,
   },
 
   legend: {
@@ -527,15 +540,15 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 20,
-    paddingVertical: 14,
+    gap: 18,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: STUDIO.borderSubtle,
   },
   legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
   },
   legendDot: {
     width: 10,

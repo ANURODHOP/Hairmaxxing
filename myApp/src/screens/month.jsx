@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   AppState,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -18,18 +19,23 @@ import { getLastActiveDayKey, setLastActiveDayKey, finalizeDay } from '../utils/
 import { getStreakState, processMissedDays } from '../services/streakService';
 import { auth, db } from '../config/firebase.js';
 import { useAuth } from '../context/AuthContext';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
   Card,
+  EditorialBanner,
   LoadingState,
   ProgressBar,
+  RingProgress,
   SectionLabel,
   StudioButton,
 } from '../components/ui/Primitives';
 
+const PROTOCOL_HERO = require('../assets/editorial-protocol.jpg');
 const MONTH_DATA_CACHE_KEY = 'month_data_cache';
+
+const webAttr = (attrs) => (Platform.OS === 'web' ? { dataSet: attrs } : {});
 
 async function loadMonthDataCache() {
   try {
@@ -56,19 +62,18 @@ function buildPhases(days) {
   return [
     {
       id: 1,
-      eyebrow: 'MONTH 1 · DAYS 1–30',
+      eyebrow: 'MONTH 01 · DAYS 1–30',
       title: 'Foundation Phase',
-      summary: 'Establish scalp hygiene cadence, circulation routine, and baseline milestone logs.',
+      summary: 'Establish scalp hygiene cadence, circulation ritual, and weekly photo baselines.',
       subtitle: days > 30 ? 'Completed' : `${Math.max(1, days)} / 30 days`,
       progress: Math.min(days / 30, 1),
       locked: false,
       completed: days > 30,
       active: days <= 30,
-      milestones: [7, 14, 21, 28],
     },
     {
       id: 2,
-      eyebrow: 'MONTH 2 · DAYS 31–60',
+      eyebrow: 'MONTH 02 · DAYS 31–60',
       title: 'Growth Phase',
       summary: 'Sustain active follicle stimulation and evaluate mid-program density markers.',
       subtitle: days > 60 ? 'Completed' : days > 30 ? `${days - 30} / 30 days` : 'Starts Day 31',
@@ -76,11 +81,10 @@ function buildPhases(days) {
       locked: days <= 30,
       completed: days > 60,
       active: days > 30 && days <= 60,
-      milestones: [37, 44, 51, 58],
     },
     {
       id: 3,
-      eyebrow: 'MONTH 3 · DAYS 61–90',
+      eyebrow: 'MONTH 03 · DAYS 61–90',
       title: 'Consolidation Phase',
       summary: 'Lock in retention habits and capture final 90-day comparative assessments.',
       subtitle: days > 90 ? 'Completed' : days > 60 ? `${days - 60} / 30 days` : 'Starts Day 61',
@@ -88,7 +92,6 @@ function buildPhases(days) {
       locked: days <= 60,
       completed: days > 90,
       active: days > 60 && days <= 90,
-      milestones: [67, 74, 81, 88],
     },
   ];
 }
@@ -98,7 +101,7 @@ export default function HairJourneyScreen() {
   const { user } = useAuth();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
-  const isTablet = width >= STUDIO.layout.tabletBreakpoint && !isDesktop;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const [displayDays, setDisplayDays] = useState(0);
   const [isExpired, setIsExpired] = useState(false);
@@ -250,83 +253,110 @@ export default function HairJourneyScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.scrollOuter,
+            isTiny && styles.scrollOuterTiny,
             isDesktop && styles.scrollOuterDesktop,
             isExpired && { paddingBottom: 120 },
           ]}
         >
           <View style={styles.container}>
-            {/* Header */}
-            <View style={styles.header}>
-              <View style={{ flex: 1 }}>
-                <SectionLabel>90-Day Protocol</SectionLabel>
-                <Text style={styles.title}>Your Program</Text>
-                <Text style={styles.subtitle}>
-                  Structured three-phase regimen with weekly milestone reviews.
-                </Text>
+            {/* Editorial Photo Hero */}
+            <EditorialBanner
+              source={PROTOCOL_HERO}
+              eyebrow="90-DAY PROTOCOL"
+              title="Your Program"
+              subtitle="A three-phase ritual designed for calm, measurable consistency across scalp health and density."
+              compact={isTiny}
+              rightSlot={
+                <TouchableOpacity
+                  style={styles.streakBadge}
+                  onPress={() => router.push('/streak')}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="flame" size={16} color={STUDIO.brandBright} />
+                  <Text style={[styles.streakNum, STUDIO.tabular]}>{streakCount}</Text>
+                  <Text style={styles.streakLabel}>day streak</Text>
+                </TouchableOpacity>
+              }
+            >
+              <View style={styles.heroActions}>
+                <StudioButton
+                  label={`Open Day ${displayDays}`}
+                  variant="copper"
+                  icon="arrow-forward"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/DailyTask',
+                      params: { day: String(displayDays), isEditable: 'true' },
+                    })
+                  }
+                />
               </View>
+            </EditorialBanner>
 
-              <TouchableOpacity
-                style={styles.streakPill}
-                onPress={() => router.push('/streak')}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="ribbon-outline" size={16} color={STUDIO.brand} />
-                <Text style={[styles.streakNum, STUDIO.tabular]}>{streakCount}</Text>
-                <Text style={styles.streakLabel}>day streak</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* KPI Strip */}
-            <View style={[styles.kpiGrid, isTablet || isDesktop ? styles.row : styles.rowCompact]}>
-              <Card style={styles.kpiCard}>
-                <SectionLabel>Active Day</SectionLabel>
-                <View style={styles.kpiValueRow}>
-                  <Text style={[styles.kpiValue, STUDIO.tabular]}>{displayDays}</Text>
-                  <Text style={styles.kpiSuffix}>/ 90</Text>
+            {/* Asymmetric KPI Row */}
+            <View style={[styles.kpiGrid, isTiny && styles.kpiGridTiny]}>
+              <Card variant="cream" style={[styles.kpiCard, isTiny && { width: '100%' }]}>
+                <SectionLabel onCream>Active Day</SectionLabel>
+                <View style={styles.kpiRowBottom}>
+                  <View style={styles.kpiValueRow}>
+                    <Text style={[styles.kpiValCream, STUDIO.tabular]}>{displayDays}</Text>
+                    <Text style={styles.kpiSuffixCream}>/ 90</Text>
+                  </View>
+                  <RingProgress
+                    percent={overallProgress}
+                    size={46}
+                    strokeWidth={4}
+                    color={STUDIO.brand}
+                    trackColor="rgba(26,22,19,0.12)"
+                  >
+                    <Text style={[styles.miniRingCream, STUDIO.tabular]}>{overallProgress}%</Text>
+                  </RingProgress>
                 </View>
               </Card>
 
-              <Card style={styles.kpiCard}>
+              <Card style={[styles.kpiCard, isTiny && { width: '47.5%' }]}>
                 <SectionLabel>Completion</SectionLabel>
                 <View style={styles.kpiValueRow}>
                   <Text style={[styles.kpiValue, STUDIO.tabular]}>{overallProgress}%</Text>
                 </View>
+                <Text style={styles.kpiHint}>Overall cadence</Text>
               </Card>
 
-              <Card style={styles.kpiCard}>
+              <Card style={[styles.kpiCard, isTiny && { width: '47.5%' }]}>
                 <SectionLabel>Phase</SectionLabel>
                 <View style={styles.kpiValueRow}>
                   <Text style={[styles.kpiValue, STUDIO.tabular]}>Phase {currentPhase}</Text>
                 </View>
+                <Text style={styles.kpiHint}>Active stage</Text>
               </Card>
             </View>
 
-            {/* Overall Progress Bar */}
+            {/* 90-Day Rhythm Timeline */}
             <Card style={styles.progressCard}>
               <View style={styles.progressHeader}>
                 <Text style={styles.progressTitle}>Overall 90-Day Trajectory</Text>
-                <Text style={[styles.progressMeta, STUDIO.tabular]}>
-                  Day {displayDays} of 90
-                </Text>
+                <Text style={[styles.progressMeta, STUDIO.tabular]}>Day {displayDays} of 90</Text>
               </View>
               <ProgressBar
                 percent={overallProgress}
                 color={STUDIO.brand}
-                height={5}
-                trackColor={STUDIO.borderSubtle}
+                height={6}
               />
               <View style={styles.phaseTickRow}>
                 <Text style={styles.tickText}>Start</Text>
-                <Text style={styles.tickText}>Day 30</Text>
-                <Text style={styles.tickText}>Day 60</Text>
-                <Text style={styles.tickText}>Day 90</Text>
+                <Text style={styles.tickText}>D30</Text>
+                <Text style={styles.tickText}>D60</Text>
+                <Text style={styles.tickText}>D90</Text>
               </View>
             </Card>
 
-            {/* Phases Grid */}
+            {/* Program Phases */}
             <View style={styles.sectionHeader}>
-              <SectionLabel>Program Phases</SectionLabel>
-              <Text style={styles.sectionHint}>Select an active phase to open daily checklist</Text>
+              <View>
+                <SectionLabel>Roadmap</SectionLabel>
+                <Text style={styles.sectionSerif}>Program Phases</Text>
+              </View>
+              <Text style={styles.sectionHint}>Tap active phase to inspect days</Text>
             </View>
 
             <View style={[styles.phasesGrid, isDesktop ? styles.row : styles.col]}>
@@ -337,18 +367,20 @@ export default function HairJourneyScreen() {
                 return (
                   <TouchableOpacity
                     key={phase.id}
+                    {...(!disabled ? webAttr({ hmInteractive: 'true' }) : {})}
                     activeOpacity={disabled ? 1 : 0.85}
                     disabled={disabled}
                     onPress={openPhaseDays}
                     style={[
                       styles.phaseCard,
+                      STUDIO.shadowSoft,
                       isDesktop && { flex: 1 },
                       phase.active && styles.phaseCardActive,
                       phase.locked && styles.phaseCardLocked,
                     ]}
                   >
                     <View style={styles.phaseTop}>
-                      <SectionLabel>{phase.eyebrow}</SectionLabel>
+                      <Text style={styles.phaseEyebrow}>{phase.eyebrow}</Text>
                       {phase.completed ? (
                         <Badge label="Done" tone="positive" icon="checkmark" />
                       ) : phase.locked ? (
@@ -378,19 +410,16 @@ export default function HairJourneyScreen() {
                       <ProgressBar
                         percent={phase.locked ? 0 : pct}
                         color={phase.completed ? STUDIO.positive : STUDIO.brand}
-                        height={3}
-                        trackColor={STUDIO.borderSubtle}
+                        height={4}
                       />
                     </View>
 
                     <View style={styles.phaseFooter}>
-                      <Text style={styles.milestoneNote}>
-                        4 check-in milestones
-                      </Text>
+                      <Text style={styles.milestoneNote}>4 milestone photo logs</Text>
                       {!disabled ? (
                         <View style={styles.openLink}>
-                          <Text style={styles.openLinkTxt}>Open schedule</Text>
-                          <Ionicons name="arrow-forward" size={14} color={STUDIO.text} />
+                          <Text style={styles.openLinkTxt}>Schedule</Text>
+                          <Ionicons name="arrow-forward" size={14} color={STUDIO.brandBright} />
                         </View>
                       ) : null}
                     </View>
@@ -399,10 +428,11 @@ export default function HairJourneyScreen() {
               })}
             </View>
 
-            {/* Quick Action Row */}
-            <View style={[styles.quickRow, isTablet || isDesktop ? styles.row : styles.col]}>
+            {/* Quick Action Cards */}
+            <View style={[styles.quickRow, isDesktop ? styles.row : styles.col]}>
               <TouchableOpacity
-                style={[styles.quickCard, isTablet || isDesktop ? { flex: 1 } : null]}
+                {...webAttr({ hmInteractive: 'true' })}
+                style={[styles.quickCard, STUDIO.shadowSoft, isDesktop && { flex: 1 }]}
                 onPress={() =>
                   router.push({
                     pathname: '/DailyTask',
@@ -412,17 +442,18 @@ export default function HairJourneyScreen() {
                 activeOpacity={0.85}
               >
                 <View style={styles.quickIconWrap}>
-                  <Ionicons name="checkmark-done-outline" size={18} color={STUDIO.brand} />
+                  <Ionicons name="checkmark-done-outline" size={19} color={STUDIO.brandBright} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.quickTitle}>Today&apos;s Checklist</Text>
-                  <Text style={styles.quickSub}>Jump straight into Day {displayDays} tasks</Text>
+                  <Text style={styles.quickSub}>Complete Day {displayDays} protocol actions</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={STUDIO.textMuted} />
+                <Ionicons name="chevron-forward" size={17} color={STUDIO.textMuted} />
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.quickCard, isTablet || isDesktop ? { flex: 1 } : null]}
+                {...webAttr({ hmInteractive: 'true' })}
+                style={[styles.quickCard, STUDIO.shadowSoft, isDesktop && { flex: 1 }]}
                 onPress={() =>
                   router.push({
                     pathname: '/WeeklySnapshot',
@@ -431,14 +462,14 @@ export default function HairJourneyScreen() {
                 }
                 activeOpacity={0.85}
               >
-                <View style={styles.quickIconWrap}>
-                  <Ionicons name="document-text-outline" size={18} color={STUDIO.textSecondary} />
+                <View style={[styles.quickIconWrap, styles.quickIconPositive]}>
+                  <Ionicons name="document-text-outline" size={19} color={STUDIO.positive} />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.quickTitle}>Weekly Progress Review</Text>
                   <Text style={styles.quickSub}>Read your structured weekly summary</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={STUDIO.textMuted} />
+                <Ionicons name="chevron-forward" size={17} color={STUDIO.textMuted} />
               </TouchableOpacity>
             </View>
           </View>
@@ -447,11 +478,11 @@ export default function HairJourneyScreen() {
 
       {isExpired ? (
         <View style={styles.expiredBanner}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.expiredTitle}>Subscription Ended</Text>
-            <Text style={styles.expiredSub}>Renew to continue logging daily protocol progress.</Text>
+            <Text style={styles.expiredSub}>Renew to continue logging daily progress.</Text>
           </View>
-          <StudioButton label="Renew" onPress={handleRenew} />
+          <StudioButton label="Renew" variant="copper" onPress={handleRenew} />
         </View>
       ) : null}
     </AppShell>
@@ -465,50 +496,38 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 40,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
     maxWidth: STUDIO.layout.maxContentWidth,
     alignSelf: 'center',
-    gap: 20,
+    gap: 18,
   },
 
-  header: {
+  heroActions: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 14,
-    paddingBottom: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: STUDIO.borderSubtle,
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 10,
   },
-  title: {
-    color: STUDIO.text,
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.7,
-    marginTop: 4,
-  },
-  subtitle: {
-    color: STUDIO.textSecondary,
-    fontSize: 13.5,
-    marginTop: 4,
-    lineHeight: 19,
-  },
-  streakPill: {
+  streakBadge: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: STUDIO.surface,
+    backgroundColor: 'rgba(20, 18, 16, 0.80)',
     borderWidth: 1,
-    borderColor: STUDIO.border,
-    borderRadius: STUDIO.radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderColor: STUDIO.brandBorder,
+    borderRadius: STUDIO.radius.pill,
+    paddingHorizontal: 14,
     ...STUDIO.webPointer,
   },
   streakNum: {
@@ -517,49 +536,80 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   streakLabel: {
-    color: STUDIO.textMuted,
+    color: STUDIO.textSecondary,
     fontSize: 12,
     fontWeight: '500',
   },
 
   row: { flexDirection: 'row' },
-  rowCompact: { flexDirection: 'row', flexWrap: 'wrap' },
   col: { flexDirection: 'column' },
 
   kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
+  },
+  kpiGridTiny: {
+    gap: 10,
   },
   kpiCard: {
     flex: 1,
-    minWidth: 100,
+    minWidth: 130,
     padding: 16,
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  kpiRowBottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: 10,
   },
   kpiValueRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 5,
-    marginTop: 8,
+  },
+  kpiValCream: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 34,
+    fontWeight: '600',
+    letterSpacing: -0.8,
+    lineHeight: 36,
+  },
+  kpiSuffixCream: {
+    color: STUDIO.mutedOnCream,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  miniRingCream: {
+    color: STUDIO.inkOnCream,
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   kpiValue: {
     color: STUDIO.text,
-    fontSize: 24,
-    fontWeight: '700',
+    fontFamily: FONTS.serif,
+    fontSize: 28,
+    fontWeight: '600',
     letterSpacing: -0.6,
   },
-  kpiSuffix: {
+  kpiHint: {
     color: STUDIO.textMuted,
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 11.5,
   },
 
   progressCard: {
     padding: 18,
+    gap: 10,
   },
   progressHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   progressTitle: {
     color: STUDIO.text,
@@ -567,14 +617,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   progressMeta: {
-    color: STUDIO.textSecondary,
+    color: STUDIO.brandBright,
     fontSize: 12.5,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   phaseTickRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 8,
   },
   tickText: {
     color: STUDIO.textMuted,
@@ -585,10 +634,17 @@ const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     flexWrap: 'wrap',
     gap: 6,
     marginTop: 4,
+  },
+  sectionSerif: {
+    color: STUDIO.text,
+    fontFamily: FONTS.serif,
+    fontSize: 23,
+    fontWeight: '500',
+    marginTop: 2,
   },
   sectionHint: {
     color: STUDIO.textMuted,
@@ -618,12 +674,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
+  },
+  phaseEyebrow: {
+    color: STUDIO.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1,
   },
   phaseTitle: {
     color: STUDIO.text,
-    fontSize: 19,
-    fontWeight: '700',
+    fontFamily: FONTS.serif,
+    fontSize: 22,
+    fontWeight: '500',
     letterSpacing: -0.3,
   },
   phaseSummary: {
@@ -633,7 +697,7 @@ const styles = StyleSheet.create({
   },
   phaseProgressBlock: {
     gap: 7,
-    marginTop: 4,
+    marginTop: 2,
   },
   phaseProgressRow: {
     flexDirection: 'row',
@@ -648,7 +712,7 @@ const styles = StyleSheet.create({
   phasePct: {
     color: STUDIO.text,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   phaseFooter: {
     flexDirection: 'row',
@@ -668,19 +732,19 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   openLinkTxt: {
-    color: STUDIO.text,
+    color: STUDIO.brandBright,
     fontSize: 12.5,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 
   quickRow: {
     gap: 12,
-    marginTop: 4,
   },
   quickCard: {
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     backgroundColor: STUDIO.surface,
     borderWidth: 1,
     borderColor: STUDIO.border,
@@ -689,14 +753,18 @@ const styles = StyleSheet.create({
     ...STUDIO.webPointer,
   },
   quickIconWrap: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: STUDIO.radius.md,
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: STUDIO.brandSoft,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  quickIconPositive: {
+    backgroundColor: STUDIO.positiveSoft,
+    borderColor: STUDIO.positiveBorder,
   },
   quickTitle: {
     color: STUDIO.text,
@@ -712,25 +780,25 @@ const styles = StyleSheet.create({
   expiredBanner: {
     position: 'absolute',
     bottom: 20,
-    left: 20,
-    right: 20,
+    left: 16,
+    right: 16,
     backgroundColor: STUDIO.surfaceElevated,
     borderRadius: STUDIO.radius.lg,
-    padding: 18,
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
     borderWidth: 1,
     borderColor: STUDIO.dangerBorder,
   },
   expiredTitle: {
     color: STUDIO.danger,
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
   },
   expiredSub: {
     color: STUDIO.textSecondary,
-    fontSize: 12.5,
+    fontSize: 12,
     marginTop: 2,
   },
 });

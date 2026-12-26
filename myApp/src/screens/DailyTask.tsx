@@ -37,7 +37,7 @@ import {
   areRequiredTasksCompleted,
   getProblemsLabel,
 } from '../utils/taskScheduling';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
@@ -76,7 +76,6 @@ function getTaskIcon(task: TaskDef): keyof typeof Ionicons.glyphMap {
   return TASK_ICON_FALLBACK[task.key] || 'ellipse-outline';
 }
 
-// ── Task Row ──────────────────────────────────────────────────────────────────
 const TaskRow: React.FC<{
   task: TaskDef;
   done: boolean;
@@ -109,7 +108,14 @@ const TaskRow: React.FC<{
   };
 
   return (
-    <View style={[styles.taskRowWrap, !isLast && styles.taskRowBorder, !isEditable && styles.taskRowMuted]}>
+    <View
+      style={[
+        styles.taskRowWrap,
+        !isLast && styles.taskRowBorder,
+        done && styles.taskRowDoneBg,
+        !isEditable && styles.taskRowMuted,
+      ]}
+    >
       <TouchableOpacity
         onPress={!isSpecialTask ? handlePress : undefined}
         activeOpacity={isEditable && !isSpecialTask ? 0.78 : 1}
@@ -119,8 +125,8 @@ const TaskRow: React.FC<{
         <View style={[styles.taskIconBox, done && styles.taskIconBoxDone]}>
           <Ionicons
             name={iconName}
-            size={18}
-            color={done ? STUDIO.positive : isEditable ? STUDIO.textSecondary : STUDIO.textMuted}
+            size={19}
+            color={done ? STUDIO.positive : isEditable ? STUDIO.brandBright : STUDIO.textMuted}
           />
         </View>
 
@@ -129,21 +135,23 @@ const TaskRow: React.FC<{
           <Text style={styles.taskSubtitle}>{task.subtitle}</Text>
           {isWashDay && isEditable && washDayInfoText ? (
             <View style={styles.infoChip}>
-              <Ionicons name="time-outline" size={12} color={STUDIO.textSecondary} />
+              <Ionicons name="time-outline" size={12} color={STUDIO.brandBright} />
               <Text style={styles.infoChipText}>{washDayInfoText}</Text>
             </View>
           ) : null}
         </View>
 
         {!isSpecialTask ? (
-          <View
-            style={[
-              styles.checkbox,
-              done && styles.checkboxDone,
-              !isEditable && styles.checkboxDisabled,
-            ]}
-          >
-            {done ? <Ionicons name="checkmark" size={14} color={STUDIO.textInverse} /> : null}
+          <View style={styles.checkboxHit}>
+            <View
+              style={[
+                styles.checkbox,
+                done && styles.checkboxDone,
+                !isEditable && styles.checkboxDisabled,
+              ]}
+            >
+              {done ? <Ionicons name="checkmark" size={15} color="#11100E" /> : null}
+            </View>
           </View>
         ) : null}
       </TouchableOpacity>
@@ -162,7 +170,7 @@ const TaskRow: React.FC<{
             }
             icon={done ? 'checkmark' : isWeeklyPhoto ? 'camera-outline' : 'arrow-forward'}
             iconPosition="left"
-            variant={done ? 'secondary' : 'primary'}
+            variant={done ? 'secondary' : 'copper'}
             disabled={done}
             onPress={handlePress}
             fullWidth
@@ -171,7 +179,7 @@ const TaskRow: React.FC<{
       ) : null}
 
       {isSpecialTask && !isEditable && done ? (
-        <View style={{ paddingLeft: 50, marginTop: 8 }}>
+        <View style={{ paddingLeft: 54, marginTop: 8 }}>
           <Badge label="Completed" tone="positive" icon="checkmark" />
         </View>
       ) : null}
@@ -179,7 +187,6 @@ const TaskRow: React.FC<{
   );
 };
 
-// ── Completion Banner / Modal ─────────────────────────────────────────────────
 const DayCompleteNotice: React.FC<{
   visible: boolean;
   isMilestoneDay: boolean;
@@ -201,15 +208,15 @@ const DayCompleteNotice: React.FC<{
   if (isMilestoneDay) {
     return (
       <Animated.View style={[styles.modalBackdrop, { opacity }]}>
-        <Card style={styles.milestoneCompleteCard}>
+        <Card variant="cream" style={styles.milestoneCompleteCard}>
           <View style={styles.milestoneIconWrap}>
-            <Ionicons name="ribbon-outline" size={26} color={STUDIO.brand} />
+            <Ionicons name="ribbon" size={26} color={STUDIO.brand} />
           </View>
           <Text style={styles.modalTitle}>Milestone Complete</Text>
           <Text style={styles.modalSub}>
             Day {currentDay} finished. Your consistency and weekly photo check-in are recorded.
           </Text>
-          <StudioButton label="Continue" onPress={onDismiss} fullWidth />
+          <StudioButton label="Continue" variant="copper" onPress={onDismiss} fullWidth />
         </Card>
       </Animated.View>
     );
@@ -219,16 +226,13 @@ const DayCompleteNotice: React.FC<{
     <Animated.View style={[styles.toastBanner, { opacity }]}>
       <Ionicons name="checkmark-circle" size={18} color={STUDIO.positive} />
       <Text style={styles.toastText}>Day {currentDay} complete — logged to your streak.</Text>
-      <TouchableOpacity onPress={onDismiss} hitSlop={8}>
-        <Ionicons name="close" size={16} color={STUDIO.textMuted} />
+      <TouchableOpacity onPress={onDismiss} hitSlop={10}>
+        <Ionicons name="close" size={18} color={STUDIO.textMuted} />
       </TouchableOpacity>
     </Animated.View>
   );
 };
 
-// ══════════════════════════════════════════════════════════════
-// MAIN SCREEN
-// ══════════════════════════════════════════════════════════════
 export default function DailyTaskScreen() {
   const params = useLocalSearchParams<{ day?: string; isEditable?: string }>();
   const currentDay = Math.max(1, parseInt(params.day ?? '1', 10) || 1);
@@ -236,6 +240,7 @@ export default function DailyTaskScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const [tasks, setTasks] = useState<TaskState>({ ...DEFAULT_TASKS });
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
@@ -491,8 +496,9 @@ export default function DailyTaskScreen() {
   };
 
   useEffect(() => {
+    const timer = retryTimerRef.current;
     return () => {
-      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      if (timer) clearTimeout(timer);
     };
   }, []);
 
@@ -526,30 +532,72 @@ export default function DailyTaskScreen() {
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+          contentContainerStyle={[
+            styles.scrollOuter,
+            isTiny && styles.scrollOuterTiny,
+            isDesktop && styles.scrollOuterDesktop,
+          ]}
         >
           <View style={styles.container}>
             {/* Header */}
             <View style={styles.header}>
               <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-                <Ionicons name="arrow-back" size={18} color={STUDIO.textSecondary} />
+                <Ionicons name="arrow-back" size={18} color={STUDIO.text} />
               </TouchableOpacity>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <SectionLabel>{isEditable ? "Today's Protocol" : 'Archive · View Only'}</SectionLabel>
                 <Text style={styles.headerDay}>Day {currentDay}</Text>
               </View>
-              <RingProgress
-                percent={progressPct}
-                size={52}
-                strokeWidth={4}
-                color={allDone ? STUDIO.positive : STUDIO.brand}
-                trackColor={STUDIO.border}
-              >
-                <Text style={[styles.ringLabel, STUDIO.tabular]}>{Math.round(progressPct)}%</Text>
-              </RingProgress>
             </View>
 
-            {/* Read-only Banner */}
+            {/* Cream Editorial Progress Card */}
+            <Card variant="cream" style={styles.progressSummary}>
+              <View style={styles.summaryTopRow}>
+                <View style={{ flex: 1, minWidth: 140, gap: 6 }}>
+                  <View style={styles.badgeRow}>
+                    <Badge
+                      label={allDone ? 'Complete' : 'In Progress'}
+                      tone={allDone ? 'positive' : 'brand'}
+                    />
+                    {hairProblems.length > 0 && !hairProblems.includes('none') ? (
+                      <Badge label={getProblemsLabel(hairProblems)} tone="neutral" />
+                    ) : null}
+                  </View>
+                  <Text style={styles.creamHeadline}>
+                    {completedCount} of {totalCount} done
+                  </Text>
+                  <Text style={styles.creamSub}>
+                    {allDone
+                      ? 'Today’s ritual is logged.'
+                      : `${totalCount - completedCount} action${totalCount - completedCount === 1 ? '' : 's'} remaining for streak credit.`}
+                  </Text>
+                </View>
+
+                <View style={{ alignItems: 'center', gap: 6 }}>
+                  <RingProgress
+                    percent={progressPct}
+                    size={isTiny ? 58 : 68}
+                    strokeWidth={5}
+                    color={allDone ? STUDIO.positive : STUDIO.brand}
+                    trackColor="rgba(26,22,19,0.12)"
+                  >
+                    <Text style={[styles.ringLabelCream, STUDIO.tabular]}>
+                      {Math.round(progressPct)}%
+                    </Text>
+                  </RingProgress>
+                  {isSaving || weeklyPhotoUploading || milestoneUploading ? (
+                    <ActivityIndicator size="small" color={STUDIO.brand} />
+                  ) : null}
+                </View>
+              </View>
+              <ProgressBar
+                percent={progressPct}
+                color={allDone ? STUDIO.positive : STUDIO.brand}
+                height={5}
+                trackColor="rgba(26,22,19,0.10)"
+              />
+            </Card>
+
             {!isEditable ? (
               <View style={styles.readOnlyBanner}>
                 <Ionicons name="eye-outline" size={16} color={STUDIO.textSecondary} />
@@ -559,36 +607,7 @@ export default function DailyTaskScreen() {
               </View>
             ) : null}
 
-            {/* Summary Strip */}
-            <Card style={styles.progressSummary}>
-              <View style={styles.summaryTopRow}>
-                <View style={styles.badgeRow}>
-                  <Badge
-                    label={allDone ? 'Complete' : 'In Progress'}
-                    tone={allDone ? 'positive' : 'brand'}
-                  />
-                  {hairProblems.length > 0 && !hairProblems.includes('none') ? (
-                    <Badge label={getProblemsLabel(hairProblems)} tone="neutral" />
-                  ) : null}
-                </View>
-                <View style={styles.syncRow}>
-                  {isSaving || weeklyPhotoUploading || milestoneUploading ? (
-                    <ActivityIndicator size="small" color={STUDIO.brand} />
-                  ) : null}
-                  <Text style={[styles.countText, STUDIO.tabular]}>
-                    {completedCount} of {totalCount} done
-                  </Text>
-                </View>
-              </View>
-              <ProgressBar
-                percent={progressPct}
-                color={allDone ? STUDIO.positive : STUDIO.brand}
-                height={4}
-                trackColor={STUDIO.borderSubtle}
-              />
-            </Card>
-
-            {/* Task Checklist */}
+            {/* Checklist Card */}
             <Card padded={false} style={styles.checklistCard}>
               {taskList.map((task, idx) => {
                 const isWashDayTask = task.key === 'washDay';
@@ -625,13 +644,15 @@ export default function DailyTaskScreen() {
               </View>
             ) : null}
 
-            {/* Milestone Check-In Card */}
+            {/* Milestone Check-In */}
             {isMilestoneDay ? (
-              <Card style={styles.milestoneCard}>
+              <Card variant="copper" style={styles.milestoneCard}>
                 <View style={styles.milestoneHeader}>
                   <View style={styles.milestoneTitleRow}>
-                    <Ionicons name="camera-outline" size={17} color={STUDIO.brand} />
-                    <SectionLabel style={{ color: STUDIO.brand }}>Milestone Check-In</SectionLabel>
+                    <Ionicons name="camera-outline" size={17} color={STUDIO.brandBright} />
+                    <SectionLabel style={{ color: STUDIO.brandBright }}>
+                      Milestone Check-In
+                    </SectionLabel>
                   </View>
                   <Badge label={`Day ${currentDay}`} tone="brand" />
                 </View>
@@ -642,7 +663,7 @@ export default function DailyTaskScreen() {
 
                 {milestoneResult ? (
                   <View style={styles.insightBox}>
-                    <SectionLabel style={{ color: STUDIO.brand, marginBottom: 6 }}>
+                    <SectionLabel style={{ color: STUDIO.brandBright, marginBottom: 6 }}>
                       Progress Metric
                     </SectionLabel>
                     <Text style={styles.insightText}>{milestoneResult}</Text>
@@ -652,6 +673,7 @@ export default function DailyTaskScreen() {
                 {!milestoneAlreadyDone ? (
                   <StudioButton
                     label="Take 3 Progress Photos"
+                    variant="copper"
                     icon="camera-outline"
                     iconPosition="left"
                     loading={milestoneUploading}
@@ -693,14 +715,18 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 44,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
-    maxWidth: 760,
+    maxWidth: 780,
     alignSelf: 'center',
     gap: 16,
   },
@@ -708,32 +734,61 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingBottom: 16,
+    gap: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
   backBtn: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: STUDIO.radius.md,
     backgroundColor: STUDIO.surface,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
     ...STUDIO.webPointer,
   },
   headerDay: {
     color: STUDIO.text,
+    fontFamily: FONTS.serif,
+    fontSize: 28,
+    fontWeight: '500',
+    letterSpacing: -0.4,
+    marginTop: 1,
+  },
+
+  progressSummary: {
+    padding: 18,
+    gap: 14,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  creamHeadline: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
     fontSize: 24,
-    fontWeight: '700',
-    letterSpacing: -0.5,
+    fontWeight: '600',
     marginTop: 2,
   },
-  ringLabel: {
-    color: STUDIO.text,
-    fontSize: 11.5,
+  creamSub: {
+    color: STUDIO.mutedOnCream,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  ringLabelCream: {
+    color: STUDIO.inkOnCream,
+    fontSize: 13,
     fontWeight: '700',
   },
 
@@ -754,60 +809,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  progressSummary: {
-    padding: 16,
-    gap: 12,
-  },
-  summaryTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  syncRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  countText: {
-    color: STUDIO.textSecondary,
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
-
   checklistCard: {
     overflow: 'hidden',
   },
   taskRowWrap: {
-    paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
   },
   taskRowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
+  taskRowDoneBg: {
+    backgroundColor: 'rgba(107, 165, 150, 0.05)',
+  },
   taskRowMuted: {
     opacity: 0.65,
   },
   taskMainRow: {
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 13,
     ...STUDIO.webPointer,
   },
   taskIconBox: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: STUDIO.radius.md,
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: STUDIO.brandSoft,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -817,6 +849,7 @@ const styles = StyleSheet.create({
   },
   taskTextWrap: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   taskTitle: {
@@ -833,9 +866,15 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 17,
   },
+  checkboxHit: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
   checkbox: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
     borderRadius: STUDIO.radius.sm,
     borderWidth: 1.5,
     borderColor: STUDIO.borderStrong,
@@ -858,19 +897,19 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: STUDIO.radius.xs,
-    backgroundColor: STUDIO.surfaceElevated,
+    borderRadius: STUDIO.radius.pill,
+    backgroundColor: STUDIO.brandSoft,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.brandBorder,
   },
   infoChipText: {
-    color: STUDIO.textSecondary,
+    color: STUDIO.brandBright,
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   specialBtnWrap: {
     marginTop: 12,
-    paddingLeft: 50,
+    paddingLeft: 53,
   },
 
   allDoneStrip: {
@@ -888,17 +927,18 @@ const styles = StyleSheet.create({
     color: STUDIO.text,
     fontSize: 13.5,
     fontWeight: '600',
+    flex: 1,
   },
 
   milestoneCard: {
     gap: 14,
-    borderColor: STUDIO.brandBorder,
-    backgroundColor: STUDIO.surfaceElevated,
   },
   milestoneHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   milestoneTitleRow: {
     flexDirection: 'row',
@@ -929,11 +969,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.78)',
+    backgroundColor: 'rgba(10,9,8,0.82)',
     zIndex: 100,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 18,
   },
   milestoneCompleteCard: {
     width: '100%',
@@ -942,10 +982,10 @@ const styles = StyleSheet.create({
     padding: 26,
   },
   milestoneIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: STUDIO.brandSoft,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(212,138,90,0.16)',
     borderWidth: 1,
     borderColor: STUDIO.brandBorder,
     alignItems: 'center',
@@ -953,25 +993,25 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
-    color: STUDIO.text,
-    fontSize: 22,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 25,
+    fontWeight: '500',
     marginBottom: 8,
     textAlign: 'center',
   },
   modalSub: {
-    color: STUDIO.textSecondary,
+    color: STUDIO.mutedOnCream,
     fontSize: 13.5,
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: 22,
+    marginBottom: 20,
   },
   toastBanner: {
     position: 'absolute',
-    bottom: 24,
-    left: 20,
-    right: 20,
+    bottom: 20,
+    left: 16,
+    right: 16,
     maxWidth: 520,
     alignSelf: 'center',
     flexDirection: 'row',

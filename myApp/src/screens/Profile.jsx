@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useSurvey } from '../context/useSurvey';
 import { useAuth } from '../context/AuthContext';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
@@ -53,6 +53,7 @@ const Profile = () => {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const { step1Data, setStep1Data, step3Data, updateStep3, step4Data, setStep4Data, resetSurvey } =
     useSurvey();
@@ -192,6 +193,7 @@ const Profile = () => {
   };
 
   const handleCancel = () => setIsEditing(false);
+  const initial = (step1Data.name?.[0] || 'M').toUpperCase();
 
   return (
     <AppShell activeTab="profile">
@@ -210,34 +212,56 @@ const Profile = () => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+          contentContainerStyle={[
+            styles.scrollOuter,
+            isTiny && styles.scrollOuterTiny,
+            isDesktop && styles.scrollOuterDesktop,
+          ]}
         >
           <View style={styles.container}>
-            {/* Header */}
-            <View style={styles.header}>
-              <View style={{ flex: 1 }}>
-                <SectionLabel>Settings & Details</SectionLabel>
-                <Text style={styles.title}>User Profile</Text>
-                <Text style={styles.subtitle}>
-                  Manage personal metrics, hair concerns, and workspace session.
-                </Text>
+            {/* Editorial Cream Member Header Card */}
+            <Card variant="cream" style={styles.memberCard}>
+              <View style={styles.memberRow}>
+                <View style={styles.avatarCircle}>
+                  <Text style={styles.avatarText}>{initial}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 120 }}>
+                  <SectionLabel onCream>User Profile</SectionLabel>
+                  <Text style={[styles.memberName, isTiny && { fontSize: 24 }]} numberOfLines={1}>
+                    {txt(step1Data.name)}
+                  </Text>
+                  <Text style={styles.memberMeta} numberOfLines={1}>
+                    {isOfflineGuest ? 'Offline workspace' : user?.email || 'Local profile'}
+                  </Text>
+                </View>
               </View>
 
               {isEditing ? (
                 <View style={styles.headerActions}>
-                  <StudioButton label="Cancel" variant="secondary" onPress={handleCancel} />
-                  <StudioButton label="Save" onPress={handleSave} />
+                  <StudioButton
+                    label="Cancel"
+                    variant="creamOutline"
+                    onPress={handleCancel}
+                    style={{ flex: isTiny ? 1 : undefined }}
+                  />
+                  <StudioButton
+                    label="Save"
+                    variant="copper"
+                    onPress={handleSave}
+                    style={{ flex: isTiny ? 1 : undefined }}
+                  />
                 </View>
               ) : (
                 <StudioButton
                   label="Edit"
-                  variant="secondary"
+                  variant="creamOutline"
                   icon="create-outline"
                   iconPosition="left"
                   onPress={handleEdit}
+                  fullWidth={isTiny}
                 />
               )}
-            </View>
+            </Card>
 
             {/* Two-column layout on desktop */}
             <View style={[styles.grid, isDesktop ? styles.row : styles.col]}>
@@ -246,11 +270,11 @@ const Profile = () => {
                 <Card style={styles.card}>
                   <SectionLabel style={{ marginBottom: 14 }}>Personal Info</SectionLabel>
 
-                  <View style={styles.fieldRow}>
+                  <View style={[styles.fieldRow, isEditing && isTiny && styles.fieldStack]}>
                     <Text style={styles.label}>Name</Text>
                     {isEditing ? (
                       <TextInput
-                        style={styles.input}
+                        style={[styles.input, isTiny && { width: '100%', textAlign: 'left' }]}
                         value={editData.name}
                         onChangeText={(text) => setEditData((prev) => ({ ...prev, name: text }))}
                         placeholder="Enter name"
@@ -263,11 +287,11 @@ const Profile = () => {
 
                   <View style={styles.divider} />
 
-                  <View style={styles.fieldRow}>
+                  <View style={[styles.fieldRow, isEditing && isTiny && styles.fieldStack]}>
                     <Text style={styles.label}>Age</Text>
                     {isEditing ? (
                       <TextInput
-                        style={[styles.input, { minWidth: 84 }]}
+                        style={[styles.input, isTiny && { width: '100%', textAlign: 'left' }]}
                         value={editData.age}
                         onChangeText={(text) =>
                           setEditData((prev) => ({ ...prev, age: text.replace(/[^0-9]/g, '') }))
@@ -284,39 +308,23 @@ const Profile = () => {
 
                   <View style={styles.divider} />
 
-                  <View style={styles.fieldRow}>
+                  <View style={[styles.fieldRow, isEditing && isTiny && styles.fieldStack]}>
                     <Text style={styles.label}>Gender</Text>
                     {isEditing ? (
                       <View style={styles.segmented}>
                         <TouchableOpacity
-                          style={[
-                            styles.segBtn,
-                            editData.gender === 'Male' && styles.segBtnActive,
-                          ]}
+                          style={[styles.segBtn, editData.gender === 'Male' && styles.segBtnActive]}
                           onPress={() => setEditData((prev) => ({ ...prev, gender: 'Male' }))}
                         >
-                          <Text
-                            style={[
-                              styles.segTxt,
-                              editData.gender === 'Male' && styles.segTxtActive,
-                            ]}
-                          >
+                          <Text style={[styles.segTxt, editData.gender === 'Male' && styles.segTxtActive]}>
                             Male
                           </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                          style={[
-                            styles.segBtn,
-                            editData.gender === 'Female' && styles.segBtnActive,
-                          ]}
+                          style={[styles.segBtn, editData.gender === 'Female' && styles.segBtnActive]}
                           onPress={() => setEditData((prev) => ({ ...prev, gender: 'Female' }))}
                         >
-                          <Text
-                            style={[
-                              styles.segTxt,
-                              editData.gender === 'Female' && styles.segTxtActive,
-                            ]}
-                          >
+                          <Text style={[styles.segTxt, editData.gender === 'Female' && styles.segTxtActive]}>
                             Female
                           </Text>
                         </TouchableOpacity>
@@ -334,13 +342,13 @@ const Profile = () => {
                 <Card style={styles.card}>
                   <SectionLabel style={{ marginBottom: 14 }}>Body Metrics</SectionLabel>
 
-                  <View style={styles.fieldRow}>
+                  <View style={[styles.fieldRow, isEditing && isTiny && styles.fieldStack]}>
                     <Text style={styles.label}>Weight</Text>
-                    <View style={styles.inputGroup}>
+                    <View style={[styles.inputGroup, isTiny && { width: '100%' }]}>
                       {isEditing ? (
                         <>
                           <TextInput
-                            style={[styles.input, { minWidth: 76 }]}
+                            style={[styles.input, { minWidth: 70, flex: isTiny ? 1 : undefined }]}
                             value={editData.weight}
                             onChangeText={(text) =>
                               setEditData((prev) => ({
@@ -354,50 +362,28 @@ const Profile = () => {
                           />
                           <View style={styles.segmentedSmall}>
                             <TouchableOpacity
-                              style={[
-                                styles.segSmallBtn,
-                                weightUnit === 'kg' && styles.segBtnActive,
-                              ]}
+                              style={[styles.segSmallBtn, weightUnit === 'kg' && styles.segBtnActive]}
                               onPress={() => {
                                 if (weightUnit === 'lb' && editData.weight) {
-                                  setEditData((prev) => ({
-                                    ...prev,
-                                    weight: lbToKg(prev.weight),
-                                  }));
+                                  setEditData((prev) => ({ ...prev, weight: lbToKg(prev.weight) }));
                                 }
                                 setWeightUnit('kg');
                               }}
                             >
-                              <Text
-                                style={[
-                                  styles.segSmallTxt,
-                                  weightUnit === 'kg' && styles.segTxtActive,
-                                ]}
-                              >
+                              <Text style={[styles.segSmallTxt, weightUnit === 'kg' && styles.segTxtActive]}>
                                 kg
                               </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                              style={[
-                                styles.segSmallBtn,
-                                weightUnit === 'lb' && styles.segBtnActive,
-                              ]}
+                              style={[styles.segSmallBtn, weightUnit === 'lb' && styles.segBtnActive]}
                               onPress={() => {
                                 if (weightUnit === 'kg' && editData.weight) {
-                                  setEditData((prev) => ({
-                                    ...prev,
-                                    weight: kgToLb(prev.weight),
-                                  }));
+                                  setEditData((prev) => ({ ...prev, weight: kgToLb(prev.weight) }));
                                 }
                                 setWeightUnit('lb');
                               }}
                             >
-                              <Text
-                                style={[
-                                  styles.segSmallTxt,
-                                  weightUnit === 'lb' && styles.segTxtActive,
-                                ]}
-                              >
+                              <Text style={[styles.segSmallTxt, weightUnit === 'lb' && styles.segTxtActive]}>
                                 lb
                               </Text>
                             </TouchableOpacity>
@@ -413,14 +399,14 @@ const Profile = () => {
 
                   <View style={styles.divider} />
 
-                  <View style={styles.fieldRow}>
+                  <View style={[styles.fieldRow, isEditing && isTiny && styles.fieldStack]}>
                     <Text style={styles.label}>Height</Text>
-                    <View style={styles.inputGroup}>
+                    <View style={[styles.inputGroup, isTiny && { width: '100%' }]}>
                       {isEditing ? (
                         <>
                           {heightUnit === 'cm' ? (
                             <TextInput
-                              style={[styles.input, { minWidth: 76 }]}
+                              style={[styles.input, { minWidth: 70, flex: isTiny ? 1 : undefined }]}
                               value={editData.heightCm}
                               onChangeText={(text) =>
                                 setEditData((prev) => ({
@@ -468,53 +454,30 @@ const Profile = () => {
                           )}
                           <View style={styles.segmentedSmall}>
                             <TouchableOpacity
-                              style={[
-                                styles.segSmallBtn,
-                                heightUnit === 'cm' && styles.segBtnActive,
-                              ]}
+                              style={[styles.segSmallBtn, heightUnit === 'cm' && styles.segBtnActive]}
                               onPress={() => {
                                 if (heightUnit === 'ft') {
                                   const cm = ftInToCm(editData.heightFt, editData.heightIn);
-                                  setEditData((prev) => ({
-                                    ...prev,
-                                    heightCm: String(Math.round(cm)),
-                                  }));
+                                  setEditData((prev) => ({ ...prev, heightCm: String(Math.round(cm)) }));
                                 }
                                 setHeightUnit('cm');
                               }}
                             >
-                              <Text
-                                style={[
-                                  styles.segSmallTxt,
-                                  heightUnit === 'cm' && styles.segTxtActive,
-                                ]}
-                              >
+                              <Text style={[styles.segSmallTxt, heightUnit === 'cm' && styles.segTxtActive]}>
                                 cm
                               </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
-                              style={[
-                                styles.segSmallBtn,
-                                heightUnit === 'ft' && styles.segBtnActive,
-                              ]}
+                              style={[styles.segSmallBtn, heightUnit === 'ft' && styles.segBtnActive]}
                               onPress={() => {
                                 if (heightUnit === 'cm' && editData.heightCm) {
                                   const ftIn = cmToFtIn(editData.heightCm);
-                                  setEditData((prev) => ({
-                                    ...prev,
-                                    heightFt: ftIn.ft,
-                                    heightIn: ftIn.in,
-                                  }));
+                                  setEditData((prev) => ({ ...prev, heightFt: ftIn.ft, heightIn: ftIn.in }));
                                 }
                                 setHeightUnit('ft');
                               }}
                             >
-                              <Text
-                                style={[
-                                  styles.segSmallTxt,
-                                  heightUnit === 'ft' && styles.segTxtActive,
-                                ]}
-                              >
+                              <Text style={[styles.segSmallTxt, heightUnit === 'ft' && styles.segTxtActive]}>
                                 ft
                               </Text>
                             </TouchableOpacity>
@@ -554,13 +517,17 @@ const Profile = () => {
                         return (
                           <TouchableOpacity
                             key={opt.id}
-                            style={[styles.optionChip, active && styles.optionChipActive]}
+                            style={[
+                              styles.optionChip,
+                              { width: isTiny ? '100%' : '48%' },
+                              active && styles.optionChipActive,
+                            ]}
                             onPress={() => setEditData((prev) => ({ ...prev, hairProblem: opt.id }))}
                           >
                             <Ionicons
                               name={opt.icon}
-                              size={15}
-                              color={active ? STUDIO.brand : STUDIO.textMuted}
+                              size={16}
+                              color={active ? STUDIO.brandBright : STUDIO.textMuted}
                             />
                             <Text style={[styles.optionTxt, active && styles.optionTxtActive]}>
                               {opt.title}
@@ -585,15 +552,19 @@ const Profile = () => {
                         return (
                           <TouchableOpacity
                             key={opt.id}
-                            style={[styles.optionChip, active && styles.optionChipActive]}
+                            style={[
+                              styles.optionChip,
+                              { width: isTiny ? '100%' : '48%' },
+                              active && styles.optionChipActive,
+                            ]}
                             onPress={() =>
                               setEditData((prev) => ({ ...prev, problemDuration: opt.id }))
                             }
                           >
                             <Ionicons
                               name={opt.icon}
-                              size={15}
-                              color={active ? STUDIO.brand : STUDIO.textMuted}
+                              size={16}
+                              color={active ? STUDIO.brandBright : STUDIO.textMuted}
                             />
                             <Text style={[styles.optionTxt, active && styles.optionTxtActive]}>
                               {opt.title}
@@ -610,7 +581,7 @@ const Profile = () => {
                 </Card>
 
                 <Card style={styles.card}>
-                  <SectionLabel style={{ marginBottom: 14 }}>Account & Session</SectionLabel>
+                  <SectionLabel style={{ marginBottom: 14 }}>Account &amp; Session</SectionLabel>
 
                   <View style={styles.fieldRow}>
                     <Text style={styles.label}>Workspace Mode</Text>
@@ -622,14 +593,15 @@ const Profile = () => {
 
                   <View style={styles.divider} />
 
-                  <View style={styles.accountActions}>
+                  <View style={[styles.accountActions, isTiny && { flexDirection: 'column' }]}>
                     <StudioButton
                       label="Retake Survey"
                       variant="secondary"
                       icon="refresh-outline"
                       iconPosition="left"
                       onPress={handleResetSurvey}
-                      style={{ flex: 1 }}
+                      fullWidth={isTiny}
+                      style={!isTiny ? { flex: 1 } : undefined}
                     />
                     <StudioButton
                       label="Sign Out"
@@ -637,7 +609,8 @@ const Profile = () => {
                       icon="log-out-outline"
                       iconPosition="left"
                       onPress={handleLogout}
-                      style={{ flex: 1 }}
+                      fullWidth={isTiny}
+                      style={!isTiny ? { flex: 1 } : undefined}
                     />
                   </View>
                 </Card>
@@ -657,63 +630,84 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 40,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
     maxWidth: STUDIO.layout.maxContentWidth,
     alignSelf: 'center',
-    gap: 20,
+    gap: 18,
   },
 
-  header: {
+  memberCard: {
+    padding: 20,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    gap: 16,
+  },
+  memberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 14,
-    paddingBottom: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: STUDIO.borderSubtle,
+    flex: 1,
+    minWidth: 200,
   },
-  title: {
-    color: STUDIO.text,
+  avatarCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#1A1613',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: STUDIO.brandBright,
+    fontFamily: FONTS.serif,
+    fontSize: 22,
+    fontWeight: '600',
+  },
+  memberName: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
     fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.7,
-    marginTop: 4,
+    fontWeight: '500',
+    lineHeight: 32,
   },
-  subtitle: {
-    color: STUDIO.textSecondary,
-    fontSize: 13.5,
-    marginTop: 4,
-    lineHeight: 19,
+  memberMeta: {
+    color: STUDIO.mutedOnCream,
+    fontSize: 12.5,
   },
   headerActions: {
     flexDirection: 'row',
     gap: 8,
   },
 
-  grid: {
-    gap: 16,
-  },
+  grid: { gap: 16 },
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   col: { flexDirection: 'column' },
-  column: {
-    gap: 16,
-  },
+  column: { gap: 16 },
 
-  card: {
-    padding: 20,
-  },
+  card: { padding: 20 },
   fieldRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 12,
-    minHeight: 34,
+    minHeight: 38,
+  },
+  fieldStack: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 8,
   },
   label: {
     color: STUDIO.textSecondary,
@@ -725,6 +719,7 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '600',
     textAlign: 'right',
+    flexShrink: 1,
   },
   mutedNote: {
     color: STUDIO.textMuted,
@@ -733,7 +728,7 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: STUDIO.borderSubtle,
-    marginVertical: 14,
+    marginVertical: 13,
   },
 
   inputGroup: {
@@ -742,23 +737,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   input: {
+    minHeight: 40,
     color: STUDIO.text,
     fontSize: 14,
     fontWeight: '600',
-    paddingVertical: 7,
-    paddingHorizontal: 11,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     borderRadius: STUDIO.radius.sm,
     backgroundColor: STUDIO.surfaceInset,
     borderWidth: 1,
     borderColor: STUDIO.borderStrong,
     textAlign: 'right',
-    minWidth: 120,
+    minWidth: 110,
     ...STUDIO.webOutlineNone,
   },
   ftInRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
   },
   ftSep: {
     color: STUDIO.textMuted,
@@ -775,13 +771,14 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.border,
   },
   segBtn: {
+    minHeight: 34,
+    justifyContent: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 6,
     borderRadius: STUDIO.radius.xs,
     ...STUDIO.webPointer,
   },
   segBtnActive: {
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: STUDIO.brand,
   },
   segTxt: {
     color: STUDIO.textMuted,
@@ -789,7 +786,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   segTxtActive: {
-    color: STUDIO.text,
+    color: '#18130E',
+    fontWeight: '700',
   },
 
   segmentedSmall: {
@@ -801,14 +799,15 @@ const styles = StyleSheet.create({
     borderColor: STUDIO.border,
   },
   segSmallBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
     borderRadius: STUDIO.radius.xs,
     ...STUDIO.webPointer,
   },
   segSmallTxt: {
     color: STUDIO.textMuted,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '600',
   },
 
@@ -818,7 +817,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   optionChip: {
-    width: '48.2%',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -828,17 +827,19 @@ const styles = StyleSheet.create({
     backgroundColor: STUDIO.surfaceInset,
     borderWidth: 1,
     borderColor: STUDIO.border,
+    flexGrow: 1,
     ...STUDIO.webPointer,
   },
   optionChipActive: {
     borderColor: STUDIO.brandBorder,
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: STUDIO.brandSoft,
   },
   optionTxt: {
     color: STUDIO.textSecondary,
     fontSize: 12.5,
     fontWeight: '500',
     flex: 1,
+    minWidth: 0,
   },
   optionTxtActive: {
     color: STUDIO.text,

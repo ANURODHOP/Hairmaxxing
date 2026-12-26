@@ -1,70 +1,80 @@
 import React from 'react';
-import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { STUDIO } from '../theme/tokens';
 import { NAV_ITEMS } from './AppShell';
+import { STUDIO } from '../theme/tokens';
 
-export default function BottomNavbar({ activeTab = 'journey' }) {
+const BottomNavbar = ({ activeTab }) => {
   const router = useRouter();
 
   return (
-    <View style={styles.nav}>
-      {NAV_ITEMS.map((tab) => {
-        const isActive = activeTab === tab.id;
+    <View style={styles.bar}>
+      {NAV_ITEMS.map((item) => {
+        const active = item.id === activeTab;
         return (
           <TouchableOpacity
-            key={tab.id}
-            style={styles.navItem}
-            onPress={() => router.push(tab.route)}
-            activeOpacity={0.75}
+            key={item.id}
+            style={styles.item}
+            activeOpacity={0.78}
+            onPress={() => {
+              if (!active) router.push(item.route);
+            }}
           >
-            <Ionicons
-              name={isActive ? tab.activeIcon : tab.icon}
-              size={20}
-              color={isActive ? STUDIO.text : STUDIO.textMuted}
-            />
-            <Text style={isActive ? styles.navLabelActive : styles.navLabel}>
-              {tab.label}
+            <View style={[styles.iconPill, active && styles.iconPillActive]}>
+              <Ionicons
+                name={active ? item.activeIcon : item.icon}
+                size={19}
+                color={active ? STUDIO.brandBright : STUDIO.textMuted}
+              />
+            </View>
+            <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
+              {item.label}
             </Text>
-            <View style={[styles.indicator, { opacity: isActive ? 1 : 0 }]} />
           </TouchableOpacity>
         );
       })}
     </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
-  nav: {
+  bar: {
     flexDirection: 'row',
     backgroundColor: STUDIO.sidebar,
     borderTopWidth: 1,
     borderTopColor: STUDIO.border,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    paddingHorizontal: 4,
+    paddingTop: 6,
+    paddingBottom: Platform.OS === 'ios' ? 22 : 8,
   },
-  navItem: {
+  item: {
     flex: 1,
+    minHeight: 48,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 3,
     ...STUDIO.webPointer,
   },
-  navLabel: {
-    color: STUDIO.textMuted,
-    fontSize: 10.5,
-    fontWeight: '500',
+  iconPill: {
+    width: 40,
+    height: 28,
+    borderRadius: STUDIO.radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  navLabelActive: {
-    color: STUDIO.text,
-    fontSize: 10.5,
+  iconPillActive: {
+    backgroundColor: STUDIO.brandSoft,
+  },
+  label: {
+    color: STUDIO.textMuted,
+    fontSize: 10,
     fontWeight: '600',
   },
-  indicator: {
-    width: 14,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: STUDIO.brand,
-    marginTop: 2,
+  labelActive: {
+    color: STUDIO.text,
+    fontWeight: '700',
   },
 });
+
+export default BottomNavbar;

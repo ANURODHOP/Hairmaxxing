@@ -29,21 +29,42 @@ import Svg, {
 import { useAuth } from '../context/AuthContext';
 import { useSurvey } from '../context/useSurvey';
 import { analyzeHair, getAnalytics } from '../components/callables';
-import { STUDIO, getScoreTone } from '../theme/tokens';
+import { FONTS, STUDIO, getScoreTone } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
   Card,
+  EditorialBanner,
   FeedbackState,
   LoadingState,
   ProgressBar,
+  RadarProfileChart,
   RingProgress,
   SectionLabel,
   StudioButton,
 } from '../components/ui/Primitives';
 
+const SCAN_HERO = require('../assets/editorial-scan.jpg');
+
 const CACHE_KEY = 'hairAnalysisData';
-const METRIC_KEYS = ['Hairline', 'Density', 'Scalp Health', 'Thickness', 'Shed Control', 'DHT Blocking'];
+const METRIC_KEYS = [
+  'Hairline',
+  'Density',
+  'Scalp Health',
+  'Thickness',
+  'Shed Control',
+  'DHT Blocking',
+];
+const SHORT_LABELS = {
+  Hairline: 'Hairline',
+  Density: 'Density',
+  'Scalp Health': 'Scalp',
+  Thickness: 'Caliber',
+  'Shed Control': 'Shed',
+  'DHT Blocking': 'DHT',
+};
+
+const safeNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 const createSmoothLine = (pts) => {
   if (pts.length < 2) return '';
@@ -68,131 +89,192 @@ const createFillPath = (pts, bottomY) => {
   return `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${bottomY} L ${pts[0].x.toFixed(1)} ${bottomY} Z`;
 };
 
-const safeNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-
 const MetricTile = ({ label, score, delta, widthStyle }) => {
   const tone = getScoreTone(score);
   return (
-    <Card style={[s.metricCard, widthStyle]}>
+    <Card interactive style={[s.metricCard, widthStyle]}>
       <View style={s.metricTop}>
         <Text style={s.metricLabel} numberOfLines={1}>
           {label}
         </Text>
         {delta !== undefined && delta !== null ? (
           <View style={s.deltaTag}>
-            <Text style={s.deltaTagTxt}>+{delta.toFixed(1)}</Text>
+            <Text style={[s.deltaTagTxt, STUDIO.tabular]}>+{delta.toFixed(1)}</Text>
           </View>
         ) : (
-          <Text style={[s.toneLabel, { color: tone.color }]}>{tone.label}</Text>
+          <View style={[s.toneDotWrap, { backgroundColor: tone.soft }]}>
+            <Text style={[s.toneLabel, { color: tone.color }]}>{tone.label}</Text>
+          </View>
         )}
       </View>
       <View style={s.metricScoreRow}>
         <Text style={[s.metricScore, STUDIO.tabular]}>{score.toFixed(1)}</Text>
         <Text style={s.metricOutOf}>/10</Text>
       </View>
-      <ProgressBar percent={score * 10} color={tone.color} height={3} trackColor={STUDIO.borderSubtle} />
+      <ProgressBar
+        percent={score * 10}
+        color={delta !== undefined ? STUDIO.positive : tone.color}
+        height={4}
+      />
     </Card>
   );
 };
 
-const HeroSummary = ({ label, score, baseline, subtitle, accentColor = STUDIO.brand }) => (
-  <Card style={s.heroCard}>
-    <View style={s.heroInner}>
-      <View style={{ flex: 1 }}>
-        <SectionLabel style={{ marginBottom: 10 }}>{label}</SectionLabel>
-        <View style={s.heroScoreRow}>
-          <Text style={[s.heroScore, STUDIO.tabular]}>{score.toFixed(1)}</Text>
-          <Text style={s.heroOutOf}>/10</Text>
-        </View>
-        {baseline !== undefined ? (
-          <Text style={s.heroMeta}>
-            Up from {baseline.toFixed(1)} ({score - baseline >= 0 ? '+' : ''}
-            {(score - baseline).toFixed(1)} pts)
-          </Text>
-        ) : (
-          <Text style={s.heroMeta}>{subtitle}</Text>
-        )}
-      </View>
-      <RingProgress
-        percent={score * 10}
-        size={68}
-        strokeWidth={5}
-        color={accentColor}
-        trackColor={STUDIO.border}
-      >
-        <Text style={[s.ringText, STUDIO.tabular]}>{Math.round(score * 10)}%</Text>
-      </RingProgress>
-    </View>
-    <View style={{ marginTop: 18 }}>
-      <ProgressBar
-        percent={score * 10}
-        color={accentColor}
-        height={4}
-        trackColor={STUDIO.borderSubtle}
-        markerPercent={baseline !== undefined ? baseline * 10 : undefined}
-      />
-    </View>
-  </Card>
-);
-
 // ─── Overview (Page 1: Present Analysis) ──────────────────────────────────────
-const PresentView = ({ data, onNext, isDesktop, isTablet }) => {
+const PresentView = ({ data, onNext, isDesktop, isTiny }) => {
   const p = data.present || {};
+  const f = data.future || {};
   const overall = safeNum(p['Overall Hair']);
   const potential = safeNum(p['Maxxing Potential']);
+  const [radarBoxW, setRadarBoxW] = useState(280);
+
+  const radarData = METRIC_KEYS.map((k) => ({
+    label: k,
+    shortLabel: SHORT_LABELS[k] || k,
+    present: safeNum(p[k]),
+    future: safeNum(f[k] ?? p[k]),
+  }));
+
   const metricWidth = isDesktop
-    ? { width: '32.3%', flexGrow: 1 }
-    : isTablet
-      ? { width: '48.8%', flexGrow: 1 }
-      : { width: '47.8%', flexGrow: 1 };
+    ? { width: '32%', flexGrow: 1 }
+    : isTiny
+      ? { width: '100%' }
+      : { width: '48%', flexGrow: 1 };
 
   return (
     <View style={s.pageBody}>
-      <View style={s.headerBlock}>
-        <Badge label="PRESENT ANALYSIS" tone="brand" icon="scan-outline" />
-        <Text style={s.pageTitle}>Baseline Hair Profile</Text>
-        <Text style={s.pageSub}>
-          Structured clinical assessment derived from your front, side, and crown images.
-        </Text>
+      <EditorialBanner
+        source={SCAN_HERO}
+        eyebrow="PRESENT ANALYSIS"
+        title="Baseline Hair Profile"
+        subtitle="Clinical composite derived from your front, side, and crown perspectives."
+        compact={isTiny}
+        rightSlot={
+          <View style={s.bannerScoreChip}>
+            <Text style={s.bannerChipLabel}>COMPOSITE</Text>
+            <Text style={[s.bannerChipValue, STUDIO.tabular]}>{overall.toFixed(1)}</Text>
+          </View>
+        }
+      />
+
+      {/* Asymmetric signature spotlight pair: Warm Linen Cream hero + Espresso ring */}
+      <View style={[s.heroGrid, isDesktop ? s.row : s.col]}>
+        <Card variant="cream" style={[s.heroCard, isDesktop && { flex: 1.15 }]}>
+          <View style={s.heroInner}>
+            <View style={{ flex: 1, minWidth: 120 }}>
+              <SectionLabel onCream style={{ marginBottom: 10 }}>
+                Overall Hair Score
+              </SectionLabel>
+              <View style={s.heroScoreRow}>
+                <Text style={[s.heroScoreCream, STUDIO.tabular]}>{overall.toFixed(1)}</Text>
+                <Text style={s.heroOutOfCream}>/10</Text>
+              </View>
+              <Text style={s.heroMetaCream}>
+                Indexed across hairline, density, caliber, scalp, shed control &amp; DHT defense.
+              </Text>
+            </View>
+            <RingProgress
+              percent={overall * 10}
+              size={isTiny ? 62 : 76}
+              strokeWidth={6}
+              color={STUDIO.brand}
+              trackColor="rgba(26, 22, 19, 0.12)"
+            >
+              <Text style={[s.ringTextCream, STUDIO.tabular]}>{Math.round(overall * 10)}%</Text>
+            </RingProgress>
+          </View>
+          <View style={{ marginTop: 18 }}>
+            <ProgressBar
+              percent={overall * 10}
+              color={STUDIO.brand}
+              height={5}
+              trackColor="rgba(26, 22, 19, 0.10)"
+            />
+          </View>
+        </Card>
+
+        <Card variant="elevated" style={[s.heroCard, isDesktop && { flex: 0.85 }]}>
+          <View style={s.heroInner}>
+            <View style={{ flex: 1, minWidth: 120 }}>
+              <SectionLabel style={{ color: STUDIO.positive, marginBottom: 10 }}>
+                Maxxing Potential
+              </SectionLabel>
+              <View style={s.heroScoreRow}>
+                <Text style={[s.heroScore, STUDIO.tabular]}>{potential.toFixed(1)}</Text>
+                <Text style={s.heroOutOf}>/10</Text>
+              </View>
+              <Text style={s.heroMeta}>
+                Achievable ceiling with disciplined daily protocol adherence.
+              </Text>
+            </View>
+            <RingProgress
+              percent={potential * 10}
+              size={isTiny ? 62 : 76}
+              strokeWidth={6}
+              color={STUDIO.positive}
+            >
+              <Text style={[s.ringText, STUDIO.tabular]}>{Math.round(potential * 10)}%</Text>
+            </RingProgress>
+          </View>
+          <View style={{ marginTop: 18 }}>
+            <ProgressBar
+              percent={potential * 10}
+              color={STUDIO.positive}
+              height={5}
+            />
+          </View>
+        </Card>
       </View>
 
-      <View style={[s.heroGrid, isTablet || isDesktop ? s.row : s.col]}>
-        <View style={{ flex: 1 }}>
-          <HeroSummary
-            label="Overall Hair Score"
-            score={overall}
-            subtitle="Composite index across six core indicators"
-            accentColor={STUDIO.brand}
-          />
+      {/* Visual Balance: Radar Profile + Key Insights */}
+      <View style={[s.visualSplit, isDesktop ? s.row : s.col]}>
+        <Card
+          style={[s.radarCard, isDesktop && { flex: 1.05 }]}
+          onLayout={() => {}}
+        >
+          <View style={s.cardHeadingRow}>
+            <View>
+              <SectionLabel>Six-Axis Balance</SectionLabel>
+              <Text style={s.cardSerifTitle}>Profile Geometry</Text>
+            </View>
+            <Badge label="Live" tone="brand" />
+          </View>
+          <View
+            style={{ width: '100%', alignItems: 'center', marginTop: 6 }}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0) setRadarBoxW(Math.min(w, 330));
+            }}
+          >
+            <RadarProfileChart data={radarData} size={radarBoxW} showFuture />
+          </View>
+        </Card>
+
+        <View style={[s.summaryStack, isDesktop && { flex: 0.95 }]}>
+          <View style={s.sectionHeaderRow}>
+            <SectionLabel>Indicator Breakdown</SectionLabel>
+            <Text style={s.sectionHint}>10-pt scale</Text>
+          </View>
+          <View style={s.metricsGrid}>
+            {METRIC_KEYS.map((k) => (
+              <MetricTile
+                key={k}
+                label={k}
+                score={safeNum(p[k])}
+                widthStyle={isDesktop ? { width: '48%', flexGrow: 1 } : metricWidth}
+              />
+            ))}
+          </View>
         </View>
-        <View style={{ flex: 1 }}>
-          <HeroSummary
-            label="Maxxing Potential"
-            score={potential}
-            subtitle="Achievable ceiling with consistent protocol adherence"
-            accentColor={STUDIO.positive}
-          />
-        </View>
-      </View>
-
-      <View style={s.sectionHeaderRow}>
-        <SectionLabel>Metric Breakdown</SectionLabel>
-        <Text style={s.sectionHint}>Scored on a 10-point scale</Text>
-      </View>
-
-      <View style={s.metricsGrid}>
-        {METRIC_KEYS.map((k) => (
-          <MetricTile key={k} label={k} score={safeNum(p[k])} widthStyle={metricWidth} />
-        ))}
       </View>
 
       <View style={s.footerActions}>
-        <View style={{ flex: 1 }} />
         <StudioButton
           label="Next"
+          variant="copper"
           icon="arrow-forward"
           onPress={onNext}
-          style={{ minWidth: 160 }}
+          style={isTiny ? { width: '100%' } : { minWidth: 180 }}
         />
       </View>
     </View>
@@ -200,47 +282,106 @@ const PresentView = ({ data, onNext, isDesktop, isTablet }) => {
 };
 
 // ─── Projected (Page 2: Future Potential) ────────────────────────────────────
-const FutureView = ({ data, onNext, onBack, isDesktop, isTablet }) => {
+const FutureView = ({ data, onNext, onBack, isDesktop, isTiny }) => {
   const f = data.future || {};
   const p = data.present || {};
+  const overallDelta = Math.max(0, safeNum(f['Overall Hair']) - safeNum(p['Overall Hair']));
+  const potDelta = Math.max(0, safeNum(f['Maxxing Potential']) - safeNum(p['Maxxing Potential']));
+
   const metricWidth = isDesktop
-    ? { width: '32.3%', flexGrow: 1 }
-    : isTablet
-      ? { width: '48.8%', flexGrow: 1 }
-      : { width: '47.8%', flexGrow: 1 };
+    ? { width: '32%', flexGrow: 1 }
+    : isTiny
+      ? { width: '100%' }
+      : { width: '48%', flexGrow: 1 };
 
   return (
     <View style={s.pageBody}>
-      <View style={s.headerBlock}>
+      <View style={s.headerInline}>
         <Badge label="FUTURE POTENTIAL" tone="positive" icon="trending-up-outline" />
-        <Text style={s.pageTitle}>Projected Peak</Text>
+        <Text style={[s.serifPageTitle, isTiny && { fontSize: 26 }]}>Projected Peak</Text>
         <Text style={s.pageSub}>
-          Estimated 12-week outcome assuming full adherence to your daily regimen.
+          Estimated 12-week outcome assuming full adherence to your scheduled treatments and wash cadence.
         </Text>
       </View>
 
-      <View style={[s.heroGrid, isTablet || isDesktop ? s.row : s.col]}>
-        <View style={{ flex: 1 }}>
-          <HeroSummary
-            label="Overall Hair Score"
-            score={safeNum(f['Overall Hair'])}
-            baseline={safeNum(p['Overall Hair'])}
-            accentColor={STUDIO.positive}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <HeroSummary
-            label="Maxxing Potential"
-            score={safeNum(f['Maxxing Potential'])}
-            baseline={safeNum(p['Maxxing Potential'])}
-            accentColor={STUDIO.brand}
-          />
-        </View>
+      <View style={[s.heroGrid, isDesktop ? s.row : s.col]}>
+        <Card variant="cream" style={[s.heroCard, isDesktop && { flex: 1 }]}>
+          <View style={s.heroInner}>
+            <View style={{ flex: 1, minWidth: 120 }}>
+              <SectionLabel onCream style={{ marginBottom: 10 }}>
+                Target Overall Score
+              </SectionLabel>
+              <View style={s.heroScoreRow}>
+                <Text style={[s.heroScoreCream, STUDIO.tabular]}>
+                  {safeNum(f['Overall Hair']).toFixed(1)}
+                </Text>
+                <Text style={s.heroOutOfCream}>/10</Text>
+              </View>
+              <Text style={s.heroMetaCream}>
+                +{overallDelta.toFixed(1)} pts above {safeNum(p['Overall Hair']).toFixed(1)} baseline
+              </Text>
+            </View>
+            <RingProgress
+              percent={safeNum(f['Overall Hair']) * 10}
+              size={isTiny ? 62 : 76}
+              strokeWidth={6}
+              color={STUDIO.positive}
+              trackColor="rgba(26, 22, 19, 0.12)"
+            >
+              <Text style={[s.ringTextCream, STUDIO.tabular]}>+{overallDelta.toFixed(1)}</Text>
+            </RingProgress>
+          </View>
+          <View style={{ marginTop: 18 }}>
+            <ProgressBar
+              percent={safeNum(f['Overall Hair']) * 10}
+              markerPercent={safeNum(p['Overall Hair']) * 10}
+              markerColor={STUDIO.inkOnCream}
+              color={STUDIO.positive}
+              height={5}
+              trackColor="rgba(26, 22, 19, 0.10)"
+            />
+          </View>
+        </Card>
+
+        <Card variant="copper" style={[s.heroCard, isDesktop && { flex: 1 }]}>
+          <View style={s.heroInner}>
+            <View style={{ flex: 1, minWidth: 120 }}>
+              <SectionLabel style={{ color: STUDIO.brandBright, marginBottom: 10 }}>
+                Projected Potential
+              </SectionLabel>
+              <View style={s.heroScoreRow}>
+                <Text style={[s.heroScore, STUDIO.tabular]}>
+                  {safeNum(f['Maxxing Potential']).toFixed(1)}
+                </Text>
+                <Text style={s.heroOutOf}>/10</Text>
+              </View>
+              <Text style={s.heroMeta}>
+                +{potDelta.toFixed(1)} pts from {safeNum(p['Maxxing Potential']).toFixed(1)} baseline
+              </Text>
+            </View>
+            <RingProgress
+              percent={safeNum(f['Maxxing Potential']) * 10}
+              size={isTiny ? 62 : 76}
+              strokeWidth={6}
+              color={STUDIO.brand}
+            >
+              <Text style={[s.ringText, STUDIO.tabular]}>+{potDelta.toFixed(1)}</Text>
+            </RingProgress>
+          </View>
+          <View style={{ marginTop: 18 }}>
+            <ProgressBar
+              percent={safeNum(f['Maxxing Potential']) * 10}
+              markerPercent={safeNum(p['Maxxing Potential']) * 10}
+              color={STUDIO.brand}
+              height={5}
+            />
+          </View>
+        </Card>
       </View>
 
       <View style={s.sectionHeaderRow}>
-        <SectionLabel>Projected Gains</SectionLabel>
-        <Text style={s.sectionHint}>Vertical marker indicates baseline</Text>
+        <SectionLabel>Projected Gains by Indicator</SectionLabel>
+        <Text style={s.sectionHint}>12-week target deltas</Text>
       </View>
 
       <View style={s.metricsGrid}>
@@ -259,34 +400,39 @@ const FutureView = ({ data, onNext, onBack, isDesktop, isTablet }) => {
         })}
       </View>
 
-      <View style={s.footerActions}>
+      <View style={[s.footerActions, isTiny && s.footerStack]}>
         <StudioButton
           label="Back"
           variant="secondary"
           icon="arrow-back"
           iconPosition="left"
           onPress={onBack}
+          fullWidth={isTiny}
         />
         <StudioButton
           label="Next"
+          variant="copper"
           icon="arrow-forward"
           onPress={onNext}
-          style={{ minWidth: 160 }}
+          style={isTiny ? { width: '100%' } : { minWidth: 170 }}
         />
       </View>
     </View>
   );
 };
 
-// ─── Trajectory (Page 3: 12-Week Projection & Comparison Table) ──────────────
-const TrajectoryView = ({ data, onBack, onDashboard, improvementMetric, contentWidth }) => {
+// ─── Trajectory (Page 3: Interactive 12-Week Projection Chart) ───────────────
+const TrajectoryView = ({ data, onBack, onDashboard, improvementMetric, isTiny }) => {
   const gd = Array.isArray(data.graph) && data.graph.length > 0 ? data.graph : [5.0, 5.5, 6.2];
   const p = data.present || {};
   const f = data.future || {};
 
-  const chartW = Math.max(260, Math.min(contentWidth - 42, 920));
-  const chartH = 230;
-  const pad = { l: 38, r: 16, t: 18, b: 32 };
+  const [chartBoxW, setChartBoxW] = useState(280);
+  const [activeIdx, setActiveIdx] = useState(gd.length - 1);
+
+  const chartW = Math.max(230, chartBoxW);
+  const chartH = isTiny ? 195 : 236;
+  const pad = { l: 34, r: 14, t: 20, b: 30 };
   const plotW = chartW - pad.l - pad.r;
   const plotH = chartH - pad.t - pad.b;
 
@@ -318,15 +464,17 @@ const TrajectoryView = ({ data, onBack, onDashboard, improvementMetric, contentW
   }).sort((a, b) => b.delta - a.delta);
 
   const netGain = gd[gd.length - 1] - gd[0];
+  const selectedVal = gd[Math.min(activeIdx, gd.length - 1)] ?? gd[gd.length - 1];
+  const selectedPt = pts[Math.min(activeIdx, pts.length - 1)] ?? pts[pts.length - 1];
 
   return (
     <View style={s.pageBody}>
-      <View style={s.headerBlock}>
+      <View style={s.headerInline}>
         <Badge label="12-WEEK PROJECTION" tone="brand" icon="analytics-outline" />
-        <Text style={s.pageTitle}>Growth Trajectory</Text>
+        <Text style={[s.serifPageTitle, isTiny && { fontSize: 26 }]}>Growth Trajectory</Text>
         <Text style={s.pageSub}>
-          Expected weekly composite progression from {gd[0].toFixed(1)} to{' '}
-          {gd[gd.length - 1].toFixed(1)} (+{netGain.toFixed(1)} pts).
+          Interactive weekly composite projection from {gd[0].toFixed(1)} to{' '}
+          {gd[gd.length - 1].toFixed(1)} (+{netGain.toFixed(1)} pts). Tap any point below to inspect.
         </Text>
       </View>
 
@@ -335,167 +483,203 @@ const TrajectoryView = ({ data, onBack, onDashboard, improvementMetric, contentW
           <View>
             <SectionLabel>Composite Score Index</SectionLabel>
             <Text style={[s.chartKpi, STUDIO.tabular]}>
-              {gd[0].toFixed(1)} → {gd[gd.length - 1].toFixed(1)}
+              Week {activeIdx + 1}: {selectedVal.toFixed(1)}
+              <Text style={s.chartKpiSub}> / 10</Text>
             </Text>
           </View>
-          <Badge label={`+${netGain.toFixed(1)} pts`} tone="positive" />
+          <Badge label={`+${netGain.toFixed(1)} pts total`} tone="positive" />
         </View>
 
-        <Svg width={chartW} height={chartH}>
-          <Defs>
-            <SvgLinearGradient id="studioAreaFill" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor={STUDIO.brand} stopOpacity="0.20" />
-              <Stop offset="100%" stopColor={STUDIO.brand} stopOpacity="0.00" />
-            </SvgLinearGradient>
-          </Defs>
+        <View
+          style={{ width: '100%', overflow: 'hidden' }}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            if (w > 0) setChartBoxW(w);
+          }}
+        >
+          <Svg width={chartW} height={chartH}>
+            <Defs>
+              <SvgLinearGradient id="atelierAreaFill" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor={STUDIO.brand} stopOpacity="0.28" />
+                <Stop offset="100%" stopColor={STUDIO.brand} stopOpacity="0.00" />
+              </SvgLinearGradient>
+            </Defs>
 
-          {yGrid.map((g, i) => (
-            <G key={`y${i}`}>
+            {yGrid.map((g, i) => (
+              <G key={`y${i}`}>
+                <Line
+                  x1={pad.l}
+                  y1={g.y}
+                  x2={chartW - pad.r}
+                  y2={g.y}
+                  stroke="rgba(244, 237, 226, 0.07)"
+                  strokeDasharray="3 4"
+                  strokeWidth={1}
+                />
+                <SvgText
+                  x={pad.l - 8}
+                  y={g.y + 3.5}
+                  fill={STUDIO.textMuted}
+                  fontSize="10"
+                  textAnchor="end"
+                >
+                  {g.lbl}
+                </SvgText>
+              </G>
+            ))}
+
+            {/* Active vertical crosshair */}
+            {selectedPt ? (
               <Line
-                x1={pad.l}
-                y1={g.y}
-                x2={chartW - pad.r}
-                y2={g.y}
-                stroke={STUDIO.borderSubtle}
-                strokeDasharray="3 3"
+                x1={selectedPt.x}
+                y1={pad.t}
+                x2={selectedPt.x}
+                y2={pad.t + plotH}
+                stroke={STUDIO.brandBorder}
+                strokeDasharray="2 3"
                 strokeWidth={1}
               />
-              <SvgText
-                x={pad.l - 10}
-                y={g.y + 3.5}
-                fill={STUDIO.textMuted}
-                fontSize="10"
-                textAnchor="end"
-              >
-                {g.lbl}
-              </SvgText>
-            </G>
-          ))}
+            ) : null}
 
-          <SvgText
-            x={pad.l}
-            y={chartH - 8}
-            fill={STUDIO.textMuted}
-            fontSize="10"
-            textAnchor="start"
-          >
-            Week 1
-          </SvgText>
-          <SvgText
-            x={pad.l + plotW / 2}
-            y={chartH - 8}
-            fill={STUDIO.textMuted}
-            fontSize="10"
-            textAnchor="middle"
-          >
-            Week 6
-          </SvgText>
-          <SvgText
-            x={chartW - pad.r}
-            y={chartH - 8}
-            fill={STUDIO.textMuted}
-            fontSize="10"
-            textAnchor="end"
-          >
-            Week 12
-          </SvgText>
+            <SvgText x={pad.l} y={chartH - 8} fill={STUDIO.textMuted} fontSize="10" textAnchor="start">
+              Wk 1
+            </SvgText>
+            <SvgText
+              x={pad.l + plotW / 2}
+              y={chartH - 8}
+              fill={STUDIO.textMuted}
+              fontSize="10"
+              textAnchor="middle"
+            >
+              Wk {Math.ceil(gd.length / 2)}
+            </SvgText>
+            <SvgText
+              x={chartW - pad.r}
+              y={chartH - 8}
+              fill={STUDIO.textMuted}
+              fontSize="10"
+              textAnchor="end"
+            >
+              Wk {gd.length}
+            </SvgText>
 
-          {fillD ? <Path d={fillD} fill="url(#studioAreaFill)" /> : null}
-          {lineD ? (
-            <Path
-              d={lineD}
-              stroke={STUDIO.brand}
-              strokeWidth={2.25}
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ) : null}
-
-          {pts.map((pt, i) => {
-            const isEndpoint = i === 0 || i === pts.length - 1;
-            return (
-              <Circle
-                key={`pt${i}`}
-                cx={pt.x}
-                cy={pt.y}
-                r={isEndpoint ? 4 : 2.5}
-                fill={isEndpoint ? STUDIO.bg : STUDIO.brand}
+            {fillD ? <Path d={fillD} fill="url(#atelierAreaFill)" /> : null}
+            {lineD ? (
+              <Path
+                d={lineD}
                 stroke={STUDIO.brand}
-                strokeWidth={isEndpoint ? 2 : 0}
+                strokeWidth={2.5}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
+            ) : null}
+
+            {pts.map((pt, i) => {
+              const isSelected = i === activeIdx;
+              return (
+                <Circle
+                  key={`pt${i}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isSelected ? 5.5 : 3}
+                  fill={isSelected ? STUDIO.cream : STUDIO.brand}
+                  stroke={STUDIO.brand}
+                  strokeWidth={isSelected ? 2.5 : 0}
+                  onPress={() => setActiveIdx(i)}
+                />
+              );
+            })}
+          </Svg>
+        </View>
+
+        {/* Quick week scrubber pills (easy touch targets on mobile!) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.scrubberRow}
+        >
+          {gd.map((val, i) => {
+            const active = i === activeIdx;
+            return (
+              <TouchableOpacity
+                key={`wk-${i}`}
+                onPress={() => setActiveIdx(i)}
+                style={[s.scrubPill, active && s.scrubPillActive]}
+                activeOpacity={0.8}
+              >
+                <Text style={[s.scrubTxt, STUDIO.tabular, active && s.scrubTxtActive]}>
+                  W{i + 1} · {val.toFixed(1)}
+                </Text>
+              </TouchableOpacity>
             );
           })}
-        </Svg>
+        </ScrollView>
       </Card>
 
       <View style={s.sectionHeaderRow}>
         <SectionLabel>Baseline vs. Projected</SectionLabel>
-        <Text style={s.sectionHint}>Sorted by highest opportunity</Text>
+        <Text style={s.sectionHint}>Highest upside first</Text>
       </View>
 
       <Card padded={false} style={s.tableCard}>
         {diffs.map((d, i) => (
-          <View
-            key={d.label}
-            style={[s.tableRow, i < diffs.length - 1 && s.tableRowBorder]}
-          >
-            <View style={s.tableLeft}>
+          <View key={d.label} style={[s.tableRow, i < diffs.length - 1 && s.tableRowBorder]}>
+            <View style={s.tableTopLine}>
               <Text style={s.tableLabel}>{d.label}</Text>
-              <View style={s.tableBarWrap}>
-                <ProgressBar
-                  percent={d.future * 10}
-                  markerPercent={d.present * 10}
-                  color={STUDIO.positive}
-                  trackColor={STUDIO.borderSubtle}
-                  height={4}
-                />
+              <View style={s.tableRight}>
+                <Text style={[s.tableOld, STUDIO.tabular]}>{d.present.toFixed(1)}</Text>
+                <Ionicons name="arrow-forward" size={12} color={STUDIO.textMuted} />
+                <Text style={[s.tableNew, STUDIO.tabular]}>{d.future.toFixed(1)}</Text>
+                <View style={s.deltaTag}>
+                  <Text style={[s.deltaTagTxt, STUDIO.tabular]}>
+                    +{Math.max(0, d.delta).toFixed(1)}
+                  </Text>
+                </View>
               </View>
             </View>
-            <View style={s.tableRight}>
-              <Text style={[s.tableOld, STUDIO.tabular]}>{d.present.toFixed(1)}</Text>
-              <Ionicons name="arrow-forward" size={12} color={STUDIO.textMuted} />
-              <Text style={[s.tableNew, STUDIO.tabular]}>{d.future.toFixed(1)}</Text>
-              <View style={s.deltaTag}>
-                <Text style={[s.deltaTagTxt, STUDIO.tabular]}>
-                  +{Math.max(0, d.delta).toFixed(1)}
-                </Text>
-              </View>
-            </View>
+            <ProgressBar
+              percent={d.future * 10}
+              markerPercent={d.present * 10}
+              color={STUDIO.positive}
+              height={5}
+            />
           </View>
         ))}
       </Card>
 
       {improvementMetric ? (
-        <Card style={s.insightCard}>
+        <Card variant="copper" style={s.insightCard}>
           <View style={s.insightHeader}>
-            <Ionicons name="ribbon-outline" size={16} color={STUDIO.brand} />
-            <SectionLabel style={{ color: STUDIO.brand }}>Latest Milestone Insight</SectionLabel>
+            <Ionicons name="ribbon-outline" size={16} color={STUDIO.brandBright} />
+            <SectionLabel style={{ color: STUDIO.brandBright }}>Latest Milestone Insight</SectionLabel>
           </View>
           <Text style={s.insightText}>{improvementMetric}</Text>
         </Card>
       ) : null}
 
-      <View style={s.footerActions}>
+      <View style={[s.footerActions, isTiny && s.footerStack]}>
         <StudioButton
           label="Back"
           variant="secondary"
           icon="arrow-back"
           iconPosition="left"
           onPress={onBack}
+          fullWidth={isTiny}
         />
         <StudioButton
           label="Continue to Dashboard →"
+          variant="copper"
           onPress={onDashboard}
-          style={{ minWidth: 220 }}
+          style={isTiny ? { width: '100%' } : { minWidth: 230 }}
         />
       </View>
     </View>
   );
 };
 
-// ─── Quick In-Page Scanner (when user enters /Analyze without photos yet) ────
-const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isTabletOrDesktop }) => {
+// ─── Quick In-Page Scanner ────────────────────────────────────────────────────
+const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isDesktop, isTiny }) => {
   const [photos, setPhotos] = useState({ front: null, top: null, side: null });
   const [submitting, setSubmitting] = useState(false);
 
@@ -537,37 +721,47 @@ const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isTabletOrDesktop })
 
   return (
     <View style={s.pageBody}>
-      <View style={s.headerBlock}>
-        <Badge label="HAIR SCAN" tone="brand" icon="camera-outline" />
-        <Text style={s.pageTitle}>Analyze Your Hair</Text>
-        <Text style={s.pageSub}>
-          Upload 3 well-lit angles to run local scoring and generate your 12-week baseline report.
-        </Text>
-      </View>
+      <EditorialBanner
+        source={SCAN_HERO}
+        eyebrow="THREE-ANGLE SCAN"
+        title="Analyze Your Hair"
+        subtitle="Upload three clear studio-lit angles to compute your personal baseline report and 12-week roadmap."
+        compact={isTiny}
+        rightSlot={
+          <View style={s.bannerScoreChip}>
+            <Text style={s.bannerChipLabel}>READY</Text>
+            <Text style={[s.bannerChipValue, STUDIO.tabular]}>{count}/3</Text>
+          </View>
+        }
+      />
 
-      <View style={[s.scanGrid, isTabletOrDesktop ? s.row : s.col]}>
+      <View style={[s.scanGrid, isDesktop ? s.row : s.col]}>
         {slots.map((slot) => {
           const uri = photos[slot.key];
           return (
             <TouchableOpacity
               key={slot.key}
-              style={[s.scanSlot, uri && s.scanSlotReady, isTabletOrDesktop && { flex: 1 }]}
+              style={[
+                s.scanSlot,
+                uri && s.scanSlotReady,
+                isDesktop && { flex: 1, flexDirection: 'column', alignItems: 'flex-start' },
+              ]}
               onPress={() => pickPhoto(slot.key)}
               activeOpacity={0.85}
             >
-              <View style={s.scanPreview}>
+              <View style={[s.scanPreview, isDesktop && s.scanPreviewWide]}>
                 {uri ? (
                   <Image source={{ uri }} style={s.scanThumb} resizeMode="cover" />
                 ) : (
-                  <Ionicons name={slot.icon} size={24} color={STUDIO.textSecondary} />
+                  <Ionicons name={slot.icon} size={24} color={STUDIO.brandBright} />
                 )}
               </View>
-              <View style={s.scanMeta}>
+              <View style={[s.scanMeta, isDesktop && { width: '100%', flex: 0 }]}>
                 <Text style={s.scanTitle}>{slot.title}</Text>
                 <Text style={s.scanSub}>{uri ? 'Ready for analysis' : slot.sub}</Text>
               </View>
               <View style={[s.scanActionPill, uri && s.scanActionPillReady]}>
-                <Text style={[s.scanActionTxt, uri && { color: STUDIO.textInverse }]}>
+                <Text style={[s.scanActionTxt, uri && { color: '#18130E' }]}>
                   {uri ? 'Change' : 'Upload'}
                 </Text>
               </View>
@@ -576,17 +770,17 @@ const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isTabletOrDesktop })
         })}
       </View>
 
-      <Card style={s.scanTipsCard}>
+      <Card variant="inset" style={s.scanTipsCard}>
         <View style={s.scanTipsRow}>
-          <Ionicons name="sunny-outline" size={16} color={STUDIO.textSecondary} />
+          <Ionicons name="sunny-outline" size={16} color={STUDIO.brandBright} />
           <Text style={s.scanTipsText}>
-            Use even overhead lighting, dry hair, and keep the lens roughly 30 cm from your scalp.
+            Use even overhead light with dry hair, holding the camera roughly 30 cm away.
           </Text>
         </View>
         <View style={s.scanTipsRow}>
-          <Ionicons name="shield-checkmark-outline" size={16} color={STUDIO.textSecondary} />
+          <Ionicons name="shield-checkmark-outline" size={16} color={STUDIO.positive} />
           <Text style={s.scanTipsText}>
-            Scoring runs locally on this device with HairMaxxing-LocalNet-v1.
+            Private on-device scoring powered by HairMaxxing-LocalNet-v1.
           </Text>
         </View>
       </Card>
@@ -598,6 +792,7 @@ const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isTabletOrDesktop })
               ? `Upload ${3 - count} more photo${3 - count === 1 ? '' : 's'}`
               : 'Run Hair Analysis'
           }
+          variant="copper"
           onPress={handleRun}
           disabled={count < 3}
           loading={submitting}
@@ -608,6 +803,7 @@ const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isTabletOrDesktop })
           label="Or complete onboarding profile first"
           variant="ghost"
           onPress={onGoSurvey}
+          fullWidth
         />
       </View>
     </View>
@@ -618,11 +814,7 @@ const QuickScanEmptyState = ({ onAnalyzePhotos, onGoSurvey, isTabletOrDesktop })
 export default function HairRatingsScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
-  const isTablet = width >= STUDIO.layout.tabletBreakpoint && !isDesktop;
-  const contentWidth = Math.min(
-    STUDIO.layout.maxContentWidth,
-    width - (isDesktop ? STUDIO.layout.sidebarWidth + 48 : 32)
-  );
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const [page, setPage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -760,7 +952,7 @@ export default function HairRatingsScreen() {
 
   const navigateTo = (target) => {
     if (target === page) return;
-    Animated.timing(fadeAnim, { toValue: 0, duration: 110, useNativeDriver: true }).start(() => {
+    Animated.timing(fadeAnim, { toValue: 0, duration: 100, useNativeDriver: true }).start(() => {
       setPage(target);
       Animated.timing(fadeAnim, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     });
@@ -772,7 +964,11 @@ export default function HairRatingsScreen() {
     <AppShell activeTab="analysis">
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[s.scrollOuter, isDesktop && s.scrollOuterDesktop]}
+        contentContainerStyle={[
+          s.scrollOuter,
+          isTiny && s.scrollOuterTiny,
+          isDesktop && s.scrollOuterDesktop,
+        ]}
       >
         <View style={s.container}>
           {isLoading ? (
@@ -781,7 +977,8 @@ export default function HairRatingsScreen() {
             <QuickScanEmptyState
               onAnalyzePhotos={runAnalysisFromUris}
               onGoSurvey={() => router.replace('/SurveyNameAge')}
-              isTabletOrDesktop={isDesktop || isTablet}
+              isDesktop={isDesktop}
+              isTiny={isTiny}
             />
           ) : error ? (
             <FeedbackState
@@ -795,7 +992,7 @@ export default function HairRatingsScreen() {
           ) : analysisData ? (
             <>
               <View style={s.topChrome}>
-                <View>
+                <View style={{ minWidth: 140 }}>
                   <SectionLabel>Assessment Report</SectionLabel>
                   <Text style={s.chromeTitle}>Hair Analysis</Text>
                 </View>
@@ -810,7 +1007,16 @@ export default function HairRatingsScreen() {
                         style={[s.tabBtn, active && s.tabBtnActive]}
                         activeOpacity={0.8}
                       >
-                        <Text style={[s.tabTxt, active && s.tabTxtActive]}>{label}</Text>
+                        <Text
+                          style={[
+                            s.tabTxt,
+                            isTiny && { fontSize: 11.5 },
+                            active && s.tabTxtActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {label}
+                        </Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -823,7 +1029,7 @@ export default function HairRatingsScreen() {
                     data={analysisData}
                     onNext={() => navigateTo(1)}
                     isDesktop={isDesktop}
-                    isTablet={isTablet}
+                    isTiny={isTiny}
                   />
                 ) : null}
                 {page === 1 ? (
@@ -832,7 +1038,7 @@ export default function HairRatingsScreen() {
                     onNext={() => navigateTo(2)}
                     onBack={() => navigateTo(0)}
                     isDesktop={isDesktop}
-                    isTablet={isTablet}
+                    isTiny={isTiny}
                   />
                 ) : null}
                 {page === 2 ? (
@@ -841,7 +1047,7 @@ export default function HairRatingsScreen() {
                     onBack={() => navigateTo(1)}
                     onDashboard={() => router.push('/Dashboard')}
                     improvementMetric={improvementMetric}
-                    contentWidth={contentWidth}
+                    isTiny={isTiny}
                   />
                 ) : null}
               </Animated.View>
@@ -860,10 +1066,14 @@ const s = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 40,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
@@ -877,93 +1087,146 @@ const s = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    gap: 14,
-    paddingBottom: 18,
-    marginBottom: 24,
+    gap: 12,
+    paddingBottom: 16,
+    marginBottom: 20,
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
   chromeTitle: {
     color: STUDIO.text,
-    fontSize: 22,
-    fontWeight: '700',
+    fontFamily: FONTS.serif,
+    fontSize: 26,
+    fontWeight: '500',
     letterSpacing: -0.4,
-    marginTop: 4,
+    marginTop: 2,
   },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: STUDIO.surface,
     borderWidth: 1,
     borderColor: STUDIO.border,
-    borderRadius: STUDIO.radius.md,
+    borderRadius: STUDIO.radius.pill,
     padding: 3,
     gap: 2,
+    maxWidth: '100%',
   },
   tabBtn: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: STUDIO.radius.sm,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: STUDIO.radius.pill,
     ...STUDIO.webPointer,
   },
   tabBtnActive: {
-    backgroundColor: STUDIO.surfaceElevated,
+    backgroundColor: STUDIO.cream,
   },
   tabTxt: {
-    color: STUDIO.textMuted,
+    color: STUDIO.textSecondary,
     fontSize: 12.5,
     fontWeight: '600',
   },
   tabTxtActive: {
-    color: STUDIO.text,
+    color: STUDIO.inkOnCream,
+    fontWeight: '700',
   },
 
   pageBody: {
-    gap: 20,
+    gap: 18,
   },
-  headerBlock: {
-    gap: 10,
+  headerInline: {
+    gap: 8,
   },
-  pageTitle: {
+  serifPageTitle: {
     color: STUDIO.text,
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.7,
-    lineHeight: 34,
+    fontFamily: FONTS.serif,
+    fontSize: 32,
+    fontWeight: '500',
+    letterSpacing: -0.6,
+    lineHeight: 38,
   },
   pageSub: {
     color: STUDIO.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
-    maxWidth: 620,
+    fontSize: 13.5,
+    lineHeight: 20,
+    maxWidth: 640,
+  },
+
+  bannerScoreChip: {
+    backgroundColor: 'rgba(20, 18, 16, 0.78)',
+    borderWidth: 1,
+    borderColor: STUDIO.brandBorder,
+    borderRadius: STUDIO.radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
+    minWidth: 78,
+  },
+  bannerChipLabel: {
+    color: STUDIO.brandBright,
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+  },
+  bannerChipValue: {
+    color: STUDIO.text,
+    fontFamily: FONTS.serif,
+    fontSize: 28,
+    fontWeight: '600',
+    lineHeight: 32,
   },
 
   row: { flexDirection: 'row' },
   col: { flexDirection: 'column' },
   heroGrid: { gap: 14 },
-  heroCard: {
-    backgroundColor: STUDIO.surface,
-  },
+  heroCard: { padding: 20 },
   heroInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 16,
+    gap: 14,
   },
   heroScoreRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 4,
   },
+  heroScoreCream: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 44,
+    fontWeight: '600',
+    letterSpacing: -1.2,
+    lineHeight: 48,
+  },
+  heroOutOfCream: {
+    color: STUDIO.mutedOnCream,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  heroMetaCream: {
+    color: STUDIO.mutedOnCream,
+    fontSize: 12.5,
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  ringTextCream: {
+    color: STUDIO.inkOnCream,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
   heroScore: {
     color: STUDIO.text,
-    fontSize: 40,
-    fontWeight: '700',
-    letterSpacing: -1.4,
-    lineHeight: 44,
+    fontFamily: FONTS.serif,
+    fontSize: 44,
+    fontWeight: '600',
+    letterSpacing: -1.2,
+    lineHeight: 48,
   },
   heroOutOf: {
     color: STUDIO.textMuted,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
   },
   heroMeta: {
@@ -974,15 +1237,41 @@ const s = StyleSheet.create({
   },
   ringText: {
     color: STUDIO.text,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '700',
+  },
+
+  visualSplit: {
+    gap: 16,
+    alignItems: 'stretch',
+  },
+  radarCard: {
+    padding: 20,
+    gap: 10,
+  },
+  cardHeadingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  cardSerifTitle: {
+    color: STUDIO.text,
+    fontFamily: FONTS.serif,
+    fontSize: 21,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  summaryStack: {
+    gap: 12,
   },
 
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   sectionHint: {
     color: STUDIO.textMuted,
@@ -993,39 +1282,46 @@ const s = StyleSheet.create({
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 10,
   },
   metricCard: {
-    padding: 16,
+    padding: 15,
   },
   metricTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   metricLabel: {
     color: STUDIO.textSecondary,
     fontSize: 12,
     fontWeight: '600',
     flex: 1,
+    minWidth: 0,
+  },
+  toneDotWrap: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: STUDIO.radius.pill,
   },
   toneLabel: {
-    fontSize: 10.5,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
   },
   metricScoreRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 3,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   metricScore: {
     color: STUDIO.text,
+    fontFamily: FONTS.serif,
     fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.9,
+    fontWeight: '600',
+    letterSpacing: -0.6,
   },
   metricOutOf: {
     color: STUDIO.textMuted,
@@ -1036,8 +1332,8 @@ const s = StyleSheet.create({
     backgroundColor: STUDIO.positiveSoft,
     borderWidth: 1,
     borderColor: STUDIO.positiveBorder,
-    borderRadius: STUDIO.radius.xs,
-    paddingHorizontal: 6,
+    borderRadius: STUDIO.radius.pill,
+    paddingHorizontal: 7,
     paddingVertical: 2,
   },
   deltaTagTxt: {
@@ -1047,42 +1343,74 @@ const s = StyleSheet.create({
   },
 
   chartCard: {
-    padding: 20,
+    padding: 18,
+    gap: 12,
     overflow: 'hidden',
   },
   chartHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 14,
+    gap: 10,
   },
   chartKpi: {
     color: STUDIO.text,
-    fontSize: 22,
+    fontFamily: FONTS.serif,
+    fontSize: 26,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  chartKpiSub: {
+    color: STUDIO.textMuted,
+    fontFamily: FONTS.sans,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  scrubberRow: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  scrubPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: STUDIO.radius.pill,
+    backgroundColor: STUDIO.surfaceInset,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+    ...STUDIO.webPointer,
+  },
+  scrubPillActive: {
+    backgroundColor: STUDIO.cream,
+    borderColor: STUDIO.cream,
+  },
+  scrubTxt: {
+    color: STUDIO.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  scrubTxtActive: {
+    color: STUDIO.inkOnCream,
     fontWeight: '700',
-    letterSpacing: -0.5,
-    marginTop: 4,
   },
 
   tableCard: {
     overflow: 'hidden',
   },
   tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 14,
-    gap: 16,
-    flexWrap: 'wrap',
+    gap: 10,
   },
   tableRowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
-  tableLeft: {
-    flex: 1,
-    minWidth: 140,
+  tableTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 8,
   },
   tableLabel: {
@@ -1090,38 +1418,29 @@ const s = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '600',
   },
-  tableBarWrap: {
-    maxWidth: 260,
-  },
   tableRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   tableOld: {
     color: STUDIO.textMuted,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '500',
-    minWidth: 26,
-    textAlign: 'right',
   },
   tableNew: {
     color: STUDIO.text,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '700',
-    minWidth: 26,
-    textAlign: 'right',
   },
 
   insightCard: {
-    backgroundColor: STUDIO.surfaceElevated,
-    borderColor: STUDIO.brandBorder,
+    gap: 8,
   },
   insightHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 8,
   },
   insightText: {
     color: STUDIO.text,
@@ -1132,15 +1451,18 @@ const s = StyleSheet.create({
   footerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: 12,
-    paddingTop: 8,
+    paddingTop: 6,
+  },
+  footerStack: {
+    flexDirection: 'column-reverse',
+    alignItems: 'stretch',
   },
 
   // Quick Scan empty state
   scanGrid: {
     gap: 12,
-    marginTop: 6,
   },
   scanSlot: {
     flexDirection: 'row',
@@ -1150,7 +1472,8 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: STUDIO.border,
     borderRadius: STUDIO.radius.lg,
-    padding: 16,
+    padding: 15,
+    minHeight: 76,
     ...STUDIO.webPointer,
   },
   scanSlotReady: {
@@ -1168,12 +1491,17 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  scanPreviewWide: {
+    width: '100%',
+    height: 112,
+  },
   scanThumb: {
     width: '100%',
     height: '100%',
   },
   scanMeta: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
   scanTitle: {
@@ -1183,28 +1511,29 @@ const s = StyleSheet.create({
   },
   scanSub: {
     color: STUDIO.textSecondary,
-    fontSize: 12.5,
+    fontSize: 12,
   },
   scanActionPill: {
+    minHeight: 34,
+    justifyContent: 'center',
     backgroundColor: STUDIO.surfaceElevated,
     borderWidth: 1,
     borderColor: STUDIO.borderStrong,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: STUDIO.radius.sm,
+    paddingHorizontal: 13,
+    borderRadius: STUDIO.radius.pill,
   },
   scanActionPillReady: {
-    backgroundColor: STUDIO.accent,
-    borderColor: STUDIO.accent,
+    backgroundColor: STUDIO.brand,
+    borderColor: STUDIO.brand,
   },
   scanActionTxt: {
     color: STUDIO.text,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   scanTipsCard: {
     gap: 10,
-    backgroundColor: STUDIO.surfaceInset,
+    padding: 16,
   },
   scanTipsRow: {
     flexDirection: 'row',
@@ -1219,7 +1548,7 @@ const s = StyleSheet.create({
   },
   scanCtaCol: {
     gap: 8,
-    maxWidth: 420,
+    maxWidth: 440,
     width: '100%',
     alignSelf: 'center',
     marginTop: 4,

@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { auth, db } from '../config/firebase';
 import { generateWeeklySnapshot } from '../components/callables';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
@@ -32,7 +32,6 @@ const SECTION_META = {
   closing: { label: 'Looking Ahead', icon: 'compass-outline' },
 };
 
-// Keep emoji header regex intact so output from localBackend.ts / Firestore parses cleanly
 const parseSnapshotText = (text) => {
   if (!text) return [];
 
@@ -79,6 +78,7 @@ export default function WeeklySnapshotScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const [isLoading, setIsLoading] = useState(true);
   const [sections, setSections] = useState([]);
@@ -125,7 +125,7 @@ export default function WeeklySnapshotScreen() {
     if (id === 'review') {
       const lines = content.split('\n').filter((l) => l.trim().length > 0);
       return (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: 9 }}>
           {lines.map((line, idx) => {
             let tone = 'neutral';
             let icon = 'ellipse-outline';
@@ -166,7 +166,7 @@ export default function WeeklySnapshotScreen() {
                 ) : (
                   <Ionicons name={icon} size={17} color={iconColor} style={{ marginTop: 1 }} />
                 )}
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   {match ? (
                     <>
                       <Text style={styles.reviewTitle}>{match[1].trim()}</Text>
@@ -188,7 +188,7 @@ export default function WeeklySnapshotScreen() {
       return (
         <View style={{ gap: 10 }}>
           {bullets.map((b, idx) => {
-            const cleanLine = b.replace(/^[✦\-*]\s*/, '');
+            const cleanLine = b.replace(/^[✦\-*•]\s*/, '').replace(/\s*->\s*/g, ' → ');
             const match = cleanLine.match(/\*\*(.*?)\*\*[\s—]*(.*)/);
             return (
               <View key={idx} style={styles.bulletRow}>
@@ -210,6 +210,10 @@ export default function WeeklySnapshotScreen() {
       );
     }
 
+    if (id === 'closing') {
+      return <Text style={styles.closingQuote}>{content}</Text>;
+    }
+
     return <Text style={styles.paragraph}>{content}</Text>;
   };
 
@@ -217,18 +221,22 @@ export default function WeeklySnapshotScreen() {
     <AppShell activeTab="journey" hideMobileNav>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+        contentContainerStyle={[
+          styles.scrollOuter,
+          isTiny && styles.scrollOuterTiny,
+          isDesktop && styles.scrollOuterDesktop,
+        ]}
       >
         <View style={styles.container}>
           <View style={styles.header}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
-              <Ionicons name="arrow-back" size={18} color={STUDIO.textSecondary} />
+              <Ionicons name="arrow-back" size={18} color={STUDIO.text} />
             </TouchableOpacity>
-            <View style={{ flex: 1 }}>
-              <SectionLabel>Weekly Summary</SectionLabel>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <SectionLabel>Editorial Report</SectionLabel>
               <Text style={styles.title}>Week {Math.ceil(Number(weekEndDay) / 7)} Review</Text>
             </View>
-            <Badge label={`Through Day ${weekEndDay}`} tone="brand" />
+            <Badge label={`Day ${weekEndDay}`} tone="brand" />
           </View>
 
           {isLoading ? (
@@ -254,29 +262,31 @@ export default function WeeklySnapshotScreen() {
             />
           ) : (
             <View style={{ gap: 14 }}>
-              {sections.map((section) => (
-                <Card
-                  key={section.id}
-                  style={[
-                    styles.card,
-                    section.id === 'closing' && styles.closingCard,
-                  ]}
-                >
-                  <View style={styles.cardHeader}>
-                    <Ionicons
-                      name={section.icon}
-                      size={16}
-                      color={section.id === 'closing' ? STUDIO.brand : STUDIO.textSecondary}
-                    />
-                    <SectionLabel
-                      style={section.id === 'closing' ? { color: STUDIO.brand } : undefined}
-                    >
-                      {section.title}
-                    </SectionLabel>
-                  </View>
-                  {renderSectionContent(section.id, section.content)}
-                </Card>
-              ))}
+              {sections.map((section) => {
+                const isClosing = section.id === 'closing';
+                return (
+                  <Card
+                    key={section.id}
+                    variant={isClosing ? 'cream' : 'default'}
+                    style={styles.card}
+                  >
+                    <View style={styles.cardHeader}>
+                      <Ionicons
+                        name={section.icon}
+                        size={16}
+                        color={isClosing ? STUDIO.brandDeep : STUDIO.brandBright}
+                      />
+                      <SectionLabel
+                        onCream={isClosing}
+                        style={!isClosing ? { color: STUDIO.brandBright } : undefined}
+                      >
+                        {section.title}
+                      </SectionLabel>
+                    </View>
+                    {renderSectionContent(section.id, section.content)}
+                  </Card>
+                );
+              })}
             </View>
           )}
         </View>
@@ -292,14 +302,18 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 44,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
-    maxWidth: 740,
+    maxWidth: 760,
     alignSelf: 'center',
     gap: 18,
   },
@@ -307,37 +321,33 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingBottom: 16,
+    gap: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
   backBtn: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: STUDIO.radius.md,
     backgroundColor: STUDIO.surface,
     borderWidth: 1,
-    borderColor: STUDIO.border,
+    borderColor: STUDIO.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
     ...STUDIO.webPointer,
   },
   title: {
     color: STUDIO.text,
-    fontSize: 22,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    marginTop: 2,
+    fontFamily: FONTS.serif,
+    fontSize: 26,
+    fontWeight: '500',
+    marginTop: 1,
   },
 
   card: {
     padding: 20,
-    gap: 14,
-  },
-  closingCard: {
-    backgroundColor: STUDIO.surfaceElevated,
-    borderColor: STUDIO.brandBorder,
+    gap: 13,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -348,7 +358,14 @@ const styles = StyleSheet.create({
   paragraph: {
     color: STUDIO.textSecondary,
     fontSize: 14.5,
-    lineHeight: 22,
+    lineHeight: 23,
+  },
+  closingQuote: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 19,
+    lineHeight: 27,
+    fontStyle: 'italic',
   },
   bulletRow: {
     flexDirection: 'row',
@@ -356,16 +373,16 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   bulletDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     backgroundColor: STUDIO.brand,
     marginTop: 8,
   },
   bulletText: {
     color: STUDIO.textSecondary,
     fontSize: 14,
-    lineHeight: 21,
+    lineHeight: 22,
     flex: 1,
   },
 
@@ -373,7 +390,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    padding: 12,
+    padding: 13,
     borderRadius: STUDIO.radius.md,
     backgroundColor: STUDIO.surfaceInset,
     borderWidth: 1,
@@ -391,11 +408,6 @@ const styles = StyleSheet.create({
     backgroundColor: STUDIO.dangerSoft,
     borderColor: STUDIO.dangerBorder,
   },
-  reviewTitle: {
-    color: STUDIO.text,
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
   neutralDot: {
     width: 6,
     height: 6,
@@ -403,10 +415,15 @@ const styles = StyleSheet.create({
     backgroundColor: STUDIO.brand,
     marginTop: 7,
   },
+  reviewTitle: {
+    color: STUDIO.text,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
   reviewDesc: {
     color: STUDIO.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 19,
   },
 
   skeletonHeader: {

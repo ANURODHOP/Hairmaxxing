@@ -12,19 +12,30 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { useAuth } from '../context/AuthContext';
 import { getAnalytics } from '../components/callables';
-import { STUDIO } from '../theme/tokens';
+import { FONTS, STUDIO } from '../theme/tokens';
 import AppShell from '../components/AppShell';
 import {
   Badge,
   Card,
+  EditorialBanner,
   FeedbackState,
   LoadingState,
   ProgressBar,
+  RadarProfileChart,
   SectionLabel,
 } from '../components/ui/Primitives';
 
+const OUTLOOK_HERO = require('../assets/editorial-outlook.jpg');
 const CACHE_KEY = 'analyze_cache_v3';
 const METRIC_KEYS = ['Hairline', 'Density', 'Scalp Health', 'Thickness', 'Shed Control', 'DHT Blocking'];
+const SHORT_LABELS = {
+  Hairline: 'Hairline',
+  Density: 'Density',
+  'Scalp Health': 'Scalp',
+  Thickness: 'Caliber',
+  'Shed Control': 'Shed',
+  'DHT Blocking': 'DHT',
+};
 
 const safeNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
@@ -32,11 +43,12 @@ export default function PotentialScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
-  const isTablet = width >= STUDIO.layout.tabletBreakpoint && !isDesktop;
+  const isTiny = width < STUDIO.layout.compactBreakpoint;
 
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [radarSize, setRadarSize] = useState(260);
   const { cachedUserData } = useAuth();
 
   const fetchFromFirebase = useCallback(async (hasCached) => {
@@ -114,6 +126,14 @@ export default function PotentialScreen() {
   }, [cachedUserData, fetchFromFirebase]);
 
   const netGain = data ? Math.max(0, data.future - data.present) : 0;
+  const radarData = data
+    ? METRIC_KEYS.map((k) => ({
+        label: k,
+        shortLabel: SHORT_LABELS[k] || k,
+        present: safeNum(data.rawPresent?.[k]),
+        future: safeNum(data.rawFuture?.[k]),
+      }))
+    : [];
 
   return (
     <AppShell activeTab="potential">
@@ -130,94 +150,118 @@ export default function PotentialScreen() {
       ) : data ? (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+          contentContainerStyle={[
+            styles.scrollOuter,
+            isTiny && styles.scrollOuterTiny,
+            isDesktop && styles.scrollOuterDesktop,
+          ]}
         >
           <View style={styles.container}>
-            <View style={styles.header}>
-              <SectionLabel>12-Week Projection</SectionLabel>
-              <Text style={styles.title}>Projected Outlook</Text>
-              <Text style={styles.subtitle}>
-                Side-by-side comparison of your baseline assessment and achievable peak with
-                consistent protocol adherence.
-              </Text>
-            </View>
+            <EditorialBanner
+              source={OUTLOOK_HERO}
+              eyebrow="12-WEEK PROJECTION"
+              title="Projected Outlook"
+              subtitle="Where your hair stands today compared against the ceiling achievable through consistent protocol care."
+              compact={isTiny}
+              rightSlot={
+                <View style={styles.upsidePill}>
+                  <Text style={styles.upsideEyebrow}>UPSIDE</Text>
+                  <Text style={[styles.upsideVal, STUDIO.tabular]}>+{netGain.toFixed(1)}</Text>
+                </View>
+              }
+            />
 
             {/* 3-Column Comparison Strip */}
-            <View style={[styles.summaryGrid, isDesktop || isTablet ? styles.row : styles.col]}>
-              <Card style={[styles.summaryCard, (isDesktop || isTablet) && { flex: 1 }]}>
+            <View style={[styles.summaryGrid, isDesktop ? styles.row : styles.col]}>
+              <Card style={[styles.summaryCard, isDesktop && { flex: 1 }]}>
                 <SectionLabel>STARTING POTENTIAL</SectionLabel>
                 <View style={styles.scoreRow}>
                   <Text style={[styles.scoreVal, STUDIO.tabular]}>{data.present.toFixed(1)}</Text>
                   <Text style={styles.scoreTotal}>/10</Text>
                 </View>
-                <Text style={styles.cardNote}>Baseline score before starting your regimen.</Text>
+                <Text style={styles.cardNote}>Baseline score recorded before starting.</Text>
               </Card>
 
-              <Card style={[styles.gainCard, (isDesktop || isTablet) && { flex: 0.9 }]}>
-                <SectionLabel style={{ color: STUDIO.positive }}>Estimated Upside</SectionLabel>
+              <Card variant="copper" style={[styles.summaryCard, isDesktop && { flex: 0.9 }]}>
+                <SectionLabel style={{ color: STUDIO.brandBright }}>Estimated Gain</SectionLabel>
                 <View style={styles.scoreRow}>
                   <Text style={[styles.gainVal, STUDIO.tabular]}>+{netGain.toFixed(1)}</Text>
                   <Text style={styles.scoreTotal}>pts</Text>
                 </View>
-                <Badge label="12-Week Window" tone="positive" icon="trending-up-outline" />
+                <Badge label="12-Week Horizon" tone="positive" icon="trending-up-outline" />
               </Card>
 
-              <Card style={[styles.peakCard, (isDesktop || isTablet) && { flex: 1 }]}>
-                <SectionLabel style={{ color: STUDIO.brand }}>Projected Peak</SectionLabel>
+              <Card variant="cream" style={[styles.summaryCard, isDesktop && { flex: 1 }]}>
+                <SectionLabel onCream>Projected Peak</SectionLabel>
                 <View style={styles.scoreRow}>
-                  <Text style={[styles.scoreVal, STUDIO.tabular]}>{data.future.toFixed(1)}</Text>
-                  <Text style={styles.scoreTotal}>/10</Text>
+                  <Text style={[styles.scoreValCream, STUDIO.tabular]}>{data.future.toFixed(1)}</Text>
+                  <Text style={styles.scoreTotalCream}>/10</Text>
                 </View>
-                <Text style={styles.cardNote}>Target with full adherence to scheduled tasks.</Text>
+                <Text style={styles.cardNoteCream}>Target with steady protocol adherence.</Text>
               </Card>
             </View>
 
-            {/* Range Breakdown Table */}
-            <View style={styles.sectionHeader}>
-              <SectionLabel>Indicator Breakdown</SectionLabel>
-              <Text style={styles.sectionHint}>Vertical marker indicates baseline position</Text>
-            </View>
+            {/* Visual Split: Indicator Breakdown + Radar Comparison */}
+            <View style={[styles.split, isDesktop ? styles.row : styles.col]}>
+              <Card padded={false} style={[styles.tableCard, isDesktop && { flex: 1.15 }]}>
+                <View style={styles.tableHeader}>
+                  <View>
+                    <SectionLabel>Indicator Breakdown</SectionLabel>
+                    <Text style={styles.tableHeading}>Baseline vs. Target</Text>
+                  </View>
+                  <Text style={styles.sectionHint}>Marker = today</Text>
+                </View>
+                {METRIC_KEYS.map((key, idx) => {
+                  const p = safeNum(data.rawPresent?.[key]);
+                  const f = safeNum(data.rawFuture?.[key]);
+                  const diff = Math.max(0, f - p);
 
-            <Card padded={false} style={styles.tableCard}>
-              {METRIC_KEYS.map((key, idx) => {
-                const p = safeNum(data.rawPresent?.[key]);
-                const f = safeNum(data.rawFuture?.[key]);
-                const diff = Math.max(0, f - p);
-
-                return (
-                  <View
-                    key={key}
-                    style={[
-                      styles.tableRow,
-                      idx < METRIC_KEYS.length - 1 && styles.tableBorder,
-                    ]}
-                  >
-                    <View style={styles.labelCol}>
-                      <Text style={styles.metricName}>{key}</Text>
-                    </View>
-
-                    <View style={styles.barCol}>
+                  return (
+                    <View
+                      key={key}
+                      style={[
+                        styles.tableRow,
+                        idx < METRIC_KEYS.length - 1 && styles.tableBorder,
+                      ]}
+                    >
+                      <View style={styles.tableTop}>
+                        <Text style={styles.metricName}>{key}</Text>
+                        <View style={styles.valuesCol}>
+                          <Text style={[styles.oldVal, STUDIO.tabular]}>{p.toFixed(1)}</Text>
+                          <Ionicons name="arrow-forward" size={12} color={STUDIO.textMuted} />
+                          <Text style={[styles.newVal, STUDIO.tabular]}>{f.toFixed(1)}</Text>
+                          <View style={styles.deltaPill}>
+                            <Text style={[styles.deltaTxt, STUDIO.tabular]}>
+                              +{diff.toFixed(1)}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
                       <ProgressBar
                         percent={f * 10}
                         markerPercent={p * 10}
                         color={STUDIO.positive}
-                        trackColor={STUDIO.borderSubtle}
-                        height={4}
+                        height={5}
                       />
                     </View>
+                  );
+                })}
+              </Card>
 
-                    <View style={styles.valuesCol}>
-                      <Text style={[styles.oldVal, STUDIO.tabular]}>{p.toFixed(1)}</Text>
-                      <Ionicons name="arrow-forward" size={12} color={STUDIO.textMuted} />
-                      <Text style={[styles.newVal, STUDIO.tabular]}>{f.toFixed(1)}</Text>
-                      <View style={styles.deltaPill}>
-                        <Text style={[styles.deltaTxt, STUDIO.tabular]}>+{diff.toFixed(1)}</Text>
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
-            </Card>
+              <Card style={[styles.radarCard, isDesktop && { flex: 0.85 }]}>
+                <SectionLabel>Profile Expansion</SectionLabel>
+                <Text style={styles.tableHeading}>Target Envelope</Text>
+                <View
+                  style={{ width: '100%', alignItems: 'center', marginTop: 8 }}
+                  onLayout={(e) => {
+                    const w = e.nativeEvent.layout.width;
+                    if (w > 0) setRadarSize(Math.min(w, 310));
+                  }}
+                >
+                  <RadarProfileChart data={radarData} size={radarSize} showFuture />
+                </View>
+              </Card>
+            </View>
           </View>
         </ScrollView>
       ) : null}
@@ -232,53 +276,51 @@ const styles = StyleSheet.create({
     paddingTop: 18,
     paddingBottom: 40,
   },
+  scrollOuterTiny: {
+    paddingHorizontal: 12,
+    paddingTop: 14,
+  },
   scrollOuterDesktop: {
-    paddingHorizontal: 32,
+    paddingHorizontal: 36,
     paddingTop: 28,
-    paddingBottom: 56,
+    paddingBottom: 60,
   },
   container: {
     width: '100%',
     maxWidth: STUDIO.layout.maxContentWidth,
     alignSelf: 'center',
-    gap: 20,
+    gap: 18,
   },
-  header: {
-    paddingBottom: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: STUDIO.borderSubtle,
-    gap: 4,
+
+  upsidePill: {
+    backgroundColor: 'rgba(20, 18, 16, 0.80)',
+    borderWidth: 1,
+    borderColor: STUDIO.positiveBorder,
+    borderRadius: STUDIO.radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
   },
-  title: {
-    color: STUDIO.text,
-    fontSize: 28,
+  upsideEyebrow: {
+    color: STUDIO.positive,
+    fontSize: 9.5,
     fontWeight: '700',
-    letterSpacing: -0.7,
+    letterSpacing: 1.1,
   },
-  subtitle: {
-    color: STUDIO.textSecondary,
-    fontSize: 13.5,
-    lineHeight: 20,
-    maxWidth: 620,
+  upsideVal: {
+    color: STUDIO.text,
+    fontFamily: FONTS.serif,
+    fontSize: 28,
+    fontWeight: '600',
+    lineHeight: 32,
   },
 
   row: { flexDirection: 'row' },
   col: { flexDirection: 'column' },
-  summaryGrid: {
-    gap: 14,
-  },
+  summaryGrid: { gap: 14 },
   summaryCard: {
+    padding: 20,
     gap: 8,
-  },
-  gainCard: {
-    gap: 8,
-    backgroundColor: STUDIO.positiveSoft,
-    borderColor: STUDIO.positiveBorder,
-  },
-  peakCard: {
-    gap: 8,
-    backgroundColor: STUDIO.surfaceElevated,
-    borderColor: STUDIO.brandBorder,
   },
   scoreRow: {
     flexDirection: 'row',
@@ -287,18 +329,32 @@ const styles = StyleSheet.create({
   },
   scoreVal: {
     color: STUDIO.text,
-    fontSize: 38,
-    fontWeight: '700',
-    letterSpacing: -1.2,
+    fontFamily: FONTS.serif,
+    fontSize: 40,
+    fontWeight: '600',
+    letterSpacing: -1,
   },
   gainVal: {
-    color: STUDIO.positive,
-    fontSize: 38,
-    fontWeight: '700',
-    letterSpacing: -1.2,
+    color: STUDIO.brandBright,
+    fontFamily: FONTS.serif,
+    fontSize: 40,
+    fontWeight: '600',
+    letterSpacing: -1,
+  },
+  scoreValCream: {
+    color: STUDIO.inkOnCream,
+    fontFamily: FONTS.serif,
+    fontSize: 40,
+    fontWeight: '600',
+    letterSpacing: -1,
   },
   scoreTotal: {
     color: STUDIO.textMuted,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  scoreTotalCream: {
+    color: STUDIO.mutedOnCream,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -307,47 +363,62 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
+  cardNoteCream: {
+    color: STUDIO.mutedOnCream,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
 
-  sectionHeader: {
+  split: {
+    gap: 16,
+    alignItems: 'stretch',
+  },
+  tableCard: {
+    overflow: 'hidden',
+  },
+  tableHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: STUDIO.borderSubtle,
+  },
+  tableHeading: {
+    color: STUDIO.text,
+    fontFamily: FONTS.serif,
+    fontSize: 21,
+    fontWeight: '500',
+    marginTop: 2,
   },
   sectionHint: {
     color: STUDIO.textMuted,
     fontSize: 11.5,
   },
-
-  tableCard: {
-    overflow: 'hidden',
-  },
   tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
     paddingHorizontal: 18,
-    paddingVertical: 15,
-    gap: 14,
+    paddingVertical: 14,
+    gap: 9,
   },
   tableBorder: {
     borderBottomWidth: 1,
     borderBottomColor: STUDIO.borderSubtle,
   },
-  labelCol: {
-    minWidth: 120,
-    flex: 0.7,
+  tableTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   metricName: {
     color: STUDIO.text,
     fontSize: 13.5,
     fontWeight: '600',
-  },
-  barCol: {
-    flex: 1.3,
-    minWidth: 130,
   },
   valuesCol: {
     flexDirection: 'row',
@@ -356,29 +427,28 @@ const styles = StyleSheet.create({
   },
   oldVal: {
     color: STUDIO.textMuted,
-    fontSize: 13,
-    minWidth: 24,
-    textAlign: 'right',
+    fontSize: 12.5,
   },
   newVal: {
     color: STUDIO.text,
     fontSize: 14,
     fontWeight: '700',
-    minWidth: 24,
-    textAlign: 'right',
   },
   deltaPill: {
     backgroundColor: STUDIO.positiveSoft,
     borderWidth: 1,
     borderColor: STUDIO.positiveBorder,
-    borderRadius: STUDIO.radius.xs,
-    paddingHorizontal: 6,
+    borderRadius: STUDIO.radius.pill,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    marginLeft: 2,
   },
   deltaTxt: {
     color: STUDIO.positive,
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
+  },
+  radarCard: {
+    padding: 20,
+    gap: 4,
   },
 });
