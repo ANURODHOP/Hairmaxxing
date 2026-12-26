@@ -3,15 +3,27 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
-  Image,
-  Dimensions,
   TouchableOpacity,
   TextInput,
   Alert,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+
+import { useSurvey } from '../context/useSurvey';
+import { useAuth } from '../context/AuthContext';
+import { STUDIO } from '../theme/tokens';
+import AppShell from '../components/AppShell';
+import {
+  Badge,
+  Card,
+  FeedbackState,
+  SectionLabel,
+  StudioButton,
+} from '../components/ui/Primitives';
 
 function showAlert(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -20,62 +32,48 @@ function showAlert(title, message) {
   }
   Alert.alert(title, message);
 }
-import { useRouter } from 'expo-router';
-import { useSurvey } from '../context/useSurvey';
-import { useAuth } from '../context/AuthContext';
-import BottomNavbar from '../components/BottomNavbar';
 
-const { width } = Dimensions.get('window');
-
-// ─── Selection Options ──────────────────────────────────────────
 const problemOptions = [
-  { id: 'none', title: 'No Problem', icon: '😎' },
-  { id: 'fall', title: 'Hair Fall', icon: '🍂' },
-  { id: 'dandruff', title: 'Dandruff', icon: '❄️' },
-  { id: 'thinning', title: 'Hair Thinning', icon: '📉' },
-  { id: 'receding', title: 'Receding Hairline', icon: '↩️' },
-  { id: 'density', title: 'Low Density', icon: '🕳️' },
+  { id: 'none', title: 'No Problem', icon: 'checkmark-circle-outline' },
+  { id: 'fall', title: 'Hair Fall', icon: 'leaf-outline' },
+  { id: 'dandruff', title: 'Dandruff', icon: 'snow-outline' },
+  { id: 'thinning', title: 'Hair Thinning', icon: 'trending-down-outline' },
+  { id: 'receding', title: 'Receding Hairline', icon: 'return-up-back-outline' },
+  { id: 'density', title: 'Low Density', icon: 'grid-outline' },
 ];
 
 const durationOptions = [
-  { id: 'new', title: 'Just Started (< 1 Mo)', icon: '🆕' },
-  { id: 'short', title: '1 - 3 Months', icon: '🕐' },
-  { id: 'medium', title: '3 - 6 Months', icon: '🗓️' },
-  { id: 'long', title: '6+ Months', icon: '📅' },
+  { id: 'new', title: 'Just Started (< 1 Mo)', icon: 'time-outline' },
+  { id: 'short', title: '1 - 3 Months', icon: 'hourglass-outline' },
+  { id: 'medium', title: '3 - 6 Months', icon: 'calendar-outline' },
+  { id: 'long', title: '6+ Months', icon: 'calendar-clear-outline' },
 ];
 
 const Profile = () => {
   const router = useRouter();
-  const { step1Data, setStep1Data, step3Data, updateStep3, step4Data, setStep4Data, resetSurvey } = useSurvey();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+
+  const { step1Data, setStep1Data, step3Data, updateStep3, step4Data, setStep4Data, resetSurvey } =
+    useSurvey();
   const { user, isOfflineGuest, logout } = useAuth();
-
-  const handleLogout = async () => {
-    await logout();
-    router.replace('/');
-  };
-
-  const handleResetSurvey = async () => {
-    await resetSurvey();
-    router.replace('/SurveyNameAge');
-  };
 
   const [redirectTimer, setRedirectTimer] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
 
-  // Unit toggle states
   const [weightUnit, setWeightUnit] = useState('kg');
   const [heightUnit, setHeightUnit] = useState('cm');
 
   const [editData, setEditData] = useState({
     name: '',
     age: '',
-    gender: 'Male', // Strictly Male or Female
-    weight: '',     // Holds either kg or lb based on weightUnit
-    heightCm: '',   // Holds cm if heightUnit === 'cm'
-    heightFt: '',   // Holds feet if heightUnit === 'ft'
-    heightIn: '',   // Holds inches if heightUnit === 'ft'
+    gender: 'Male',
+    weight: '',
+    heightCm: '',
+    heightFt: '',
+    heightIn: '',
     hairProblem: '',
-    problemDuration: ''
+    problemDuration: '',
   });
 
   const primaryProblem = step4Data.hairProblem || step4Data.hairProblems?.[0] || '';
@@ -87,11 +85,20 @@ const Profile = () => {
       setRedirectTimer(timer);
       return () => clearTimeout(timer);
     }
-  }, [hasData]);
+  }, [hasData, router]);
 
-  // --- Conversion Helpers ---
-  const kgToLb = (kg) => kg ? (parseFloat(kg) * 2.20462).toFixed(1) : '';
-  const lbToKg = (lb) => lb ? (parseFloat(lb) / 2.20462).toFixed(1) : '';
+  const handleLogout = async () => {
+    await logout();
+    router.replace('/');
+  };
+
+  const handleResetSurvey = async () => {
+    await resetSurvey();
+    router.replace('/SurveyNameAge');
+  };
+
+  const kgToLb = (kg) => (kg ? (parseFloat(kg) * 2.20462).toFixed(1) : '');
+  const lbToKg = (lb) => (lb ? (parseFloat(lb) / 2.20462).toFixed(1) : '');
 
   const cmToFtIn = (cm) => {
     if (!cm) return { ft: '', in: '' };
@@ -103,28 +110,17 @@ const Profile = () => {
 
   const ftInToCm = (ft, inches) => {
     if (!ft) return '';
-    return ((parseFloat(ft) * 12) + parseFloat(inches || 0)) * 2.54;
+    return (parseFloat(ft) * 12 + parseFloat(inches || 0)) * 2.54;
   };
 
-  // --- Display Helpers ---
-  const getProblemTitle = (id) => {
-    const found = problemOptions.find(opt => opt.id === id);
-    return found ? `${found.icon} ${found.title}` : 'Not set';
-  };
+  const getProblemTitle = (id) => problemOptions.find((opt) => opt.id === id)?.title || 'Not set';
+  const getDurationTitle = (id) => durationOptions.find((opt) => opt.id === id)?.title || 'Not set';
+  const txt = (val) => (val ? String(val) : 'Not set');
 
-  const getDurationTitle = (id) => {
-    const found = durationOptions.find(opt => opt.id === id);
-    return found ? `${found.icon} ${found.title}` : 'Not set';
-  };
-
-  const txt = (val) => val || 'Not set';
-
-  // --- Edit/Save Logic ---
   const handleEdit = () => {
     setWeightUnit('kg');
     setHeightUnit('cm');
-    const normalizedGender =
-      step1Data.gender?.toLowerCase() === 'female' ? 'Female' : 'Male';
+    const normalizedGender = step1Data.gender?.toLowerCase() === 'female' ? 'Female' : 'Male';
     setEditData({
       name: step1Data.name || '',
       age: step1Data.age ? String(step1Data.age) : '',
@@ -141,56 +137,51 @@ const Profile = () => {
 
   const handleSave = () => {
     if (editData.name.trim().length < 2) {
-      showAlert("Invalid Name", "Please enter a name with at least 2 characters.");
+      showAlert('Invalid Name', 'Please enter a name with at least 2 characters.');
       return;
     }
 
-    // 1. Validate Age (Must be a valid number)
     const ageNum = parseInt(editData.age, 10);
     if (isNaN(ageNum) || ageNum < 10 || ageNum > 120) {
-      showAlert("Invalid Age", "Please enter a valid age between 10 and 120.");
+      showAlert('Invalid Age', 'Please enter a valid age between 10 and 120.');
       return;
     }
 
-    // 2. Process and Validate Weight
     let finalWeightKg = parseFloat(editData.weight);
     if (isNaN(finalWeightKg) || finalWeightKg <= 0) {
-      showAlert("Invalid Weight", "Please enter a valid weight.");
+      showAlert('Invalid Weight', 'Please enter a valid weight.');
       return;
     }
     if (weightUnit === 'lb') {
       finalWeightKg = parseFloat(lbToKg(finalWeightKg));
     }
 
-    // 3. Process and Validate Height
     let finalHeightCm;
     if (heightUnit === 'cm') {
       finalHeightCm = parseFloat(editData.heightCm);
       if (isNaN(finalHeightCm) || finalHeightCm <= 0) {
-        showAlert("Invalid Height", "Please enter a valid height in cm.");
+        showAlert('Invalid Height', 'Please enter a valid height in cm.');
         return;
       }
     } else {
-      // If feet/inches, validate them separately
       const ftNum = parseFloat(editData.heightFt);
       const inNum = parseFloat(editData.heightIn) || 0;
       if (isNaN(ftNum) || ftNum < 0 || inNum < 0 || inNum > 11) {
-        showAlert("Invalid Height", "Please enter valid feet (0-8) and inches (0-11).");
+        showAlert('Invalid Height', 'Please enter valid feet (0-8) and inches (0-11).');
         return;
       }
       finalHeightCm = ftInToCm(ftNum, inNum);
     }
 
-    // 4. Save to Context (which triggers AsyncStorage/Firebase save)
     setStep1Data({
       name: editData.name.trim(),
       age: ageNum,
       gender: editData.gender.toLowerCase(),
     });
 
-    updateStep3(Math.round(finalWeightKg), Math.round(finalHeightCm)); // Recalculates BMI automatically
+    updateStep3(Math.round(finalWeightKg), Math.round(finalHeightCm));
 
-    setStep4Data(prev => ({
+    setStep4Data((prev) => ({
       ...prev,
       hairProblem: editData.hairProblem,
       hairProblems: editData.hairProblem ? [editData.hairProblem] : [],
@@ -202,415 +193,662 @@ const Profile = () => {
 
   const handleCancel = () => setIsEditing(false);
 
-  // --- RENDER: EMPTY STATE ---
-  if (!hasData) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyIcon}>🧬</Text>
-          <Text style={styles.emptyTitle}>No Data Found</Text>
-          <Text style={styles.emptyText}>It looks like you haven&apos;t completed the survey yet.</Text>
-          <Text style={styles.redirectText}>Redirecting to survey in a few seconds...</Text>
-          <TouchableOpacity style={styles.startButton} onPress={() => { clearTimeout(redirectTimer); router.replace('/SurveyNameAge'); }}>
-            <Text style={styles.startButtonText}>Start Survey Now</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  // --- RENDER: FILLED PROFILE ---
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.headerTitle}>User Profile</Text>
-            <Text style={styles.headerSub}>Summary of captured data</Text>
-          </View>
-          {isEditing ? (
-            <View style={styles.headerActions}>
-              <TouchableOpacity onPress={handleCancel} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={handleSave} style={styles.saveBtn}>
-                <Text style={styles.saveBtnText}>Save</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity onPress={handleEdit} style={styles.editBtn}>
-              <Text style={styles.editBtnText}>Edit ✏️</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Section 1: Personal Info */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Personal Info</Text>
-
-          <View style={styles.row}>
-            <Text style={styles.label}>Name</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.input}
-                value={editData.name}
-                onChangeText={(text) => setEditData(prev => ({ ...prev, name: text }))}
-                placeholder="Enter name"
-                placeholderTextColor="#555"
-              />
-            ) : (
-              <Text style={styles.value}>{txt(step1Data.name)}</Text>
-            )}
-          </View>
-          <View style={styles.divider} />
-
-          <View style={styles.row}>
-            <Text style={styles.label}>Age</Text>
-            {isEditing ? (
-              <TextInput
-                style={styles.input}
-                value={editData.age}
-                onChangeText={(text) => setEditData(prev => ({ ...prev, age: text.replace(/[^0-9]/g, '') }))}
-                keyboardType="number-pad"
-                placeholder="Age"
-                placeholderTextColor="#555"
-                maxLength={3}
-              />
-            ) : (
-              <Text style={styles.value}>{txt(step1Data.age)}</Text>
-            )}
-          </View>
-          <View style={styles.divider} />
-
-          {/* Strict Male/Female Gender Selector */}
-          <View style={styles.row}>
-            <Text style={styles.label}>Gender</Text>
-            {isEditing ? (
-              <View style={styles.genderToggle}>
-                <TouchableOpacity
-                  style={[styles.genderBtn, editData.gender === 'Male' && styles.genderBtnActive]}
-                  onPress={() => setEditData(prev => ({ ...prev, gender: 'Male' }))}
-                >
-                  <Text style={[styles.genderText, editData.gender === 'Male' && styles.genderTextActive]}>Male</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.genderBtn, editData.gender === 'Female' && styles.genderBtnActive]}
-                  onPress={() => setEditData(prev => ({ ...prev, gender: 'Female' }))}
-                >
-                  <Text style={[styles.genderText, editData.gender === 'Female' && styles.genderTextActive]}>Female</Text>
-                </TouchableOpacity>
+    <AppShell activeTab="profile">
+      {!hasData ? (
+        <FeedbackState
+          icon="person-outline"
+          title="No Profile Data Found"
+          message="Complete your onboarding survey to configure your personalized protocol."
+          actionLabel="Start Survey Now"
+          onAction={() => {
+            if (redirectTimer) clearTimeout(redirectTimer);
+            router.replace('/SurveyNameAge');
+          }}
+        />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+        >
+          <View style={styles.container}>
+            {/* Header */}
+            <View style={styles.header}>
+              <View style={{ flex: 1 }}>
+                <SectionLabel>Settings & Details</SectionLabel>
+                <Text style={styles.title}>User Profile</Text>
+                <Text style={styles.subtitle}>
+                  Manage personal metrics, hair concerns, and workspace session.
+                </Text>
               </View>
-            ) : (
-              <Text style={styles.value}>{txt(step1Data.gender)}</Text>
-            )}
-          </View>
-        </View>
 
-        {/* Section 2: Body Stats */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Body Stats</Text>
-
-          {/* Weight Row */}
-          <View style={styles.row}>
-            <Text style={styles.label}>Weight</Text>
-            <View style={styles.inputGroup}>
               {isEditing ? (
-                <>
-                  <TextInput
-                    style={[styles.input, { minWidth: 80 }]}
-                    value={editData.weight}
-                    onChangeText={(text) => setEditData(prev => ({ ...prev, weight: text.replace(/[^0-9.]/g, '') }))}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    placeholderTextColor="#555"
-                  />
-                  <View style={styles.unitToggleContainer}>
-                    <TouchableOpacity
-                      style={[styles.unitToggleBtn, weightUnit === 'kg' && styles.unitToggleActive]}
-                      onPress={() => {
-                        if (weightUnit === 'lb' && editData.weight) {
-                          setEditData(prev => ({ ...prev, weight: lbToKg(prev.weight) }));
-                        }
-                        setWeightUnit('kg');
-                      }}
-                    >
-                      <Text style={[styles.unitToggleText, weightUnit === 'kg' && styles.unitToggleTextActive]}>kg</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.unitToggleBtn, weightUnit === 'lb' && styles.unitToggleActive]}
-                      onPress={() => {
-                        if (weightUnit === 'kg' && editData.weight) {
-                          setEditData(prev => ({ ...prev, weight: kgToLb(prev.weight) }));
-                        }
-                        setWeightUnit('lb');
-                      }}
-                    >
-                      <Text style={[styles.unitToggleText, weightUnit === 'lb' && styles.unitToggleTextActive]}>lb</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
+                <View style={styles.headerActions}>
+                  <StudioButton label="Cancel" variant="secondary" onPress={handleCancel} />
+                  <StudioButton label="Save" onPress={handleSave} />
+                </View>
               ) : (
-                <>
-                  <Text style={styles.value}>{txt(step3Data.weightKg)}</Text>
-                  <Text style={styles.unit}>kg</Text>
-                </>
+                <StudioButton
+                  label="Edit"
+                  variant="secondary"
+                  icon="create-outline"
+                  iconPosition="left"
+                  onPress={handleEdit}
+                />
               )}
             </View>
-          </View>
-          <View style={styles.divider} />
 
-          {/* Height Row */}
-          <View style={styles.row}>
-            <Text style={styles.label}>Height</Text>
-            <View style={styles.inputGroup}>
-              {isEditing ? (
-                <>
-                  {heightUnit === 'cm' ? (
-                    <TextInput
-                      style={[styles.input, { minWidth: 80 }]}
-                      value={editData.heightCm}
-                      onChangeText={(text) => setEditData(prev => ({ ...prev, heightCm: text.replace(/[^0-9.]/g, '') }))}
-                      keyboardType="decimal-pad"
-                      placeholder="0"
-                      placeholderTextColor="#555"
-                    />
-                  ) : (
-                    <View style={styles.ftInContainer}>
+            {/* Two-column layout on desktop */}
+            <View style={[styles.grid, isDesktop ? styles.row : styles.col]}>
+              {/* Left Column */}
+              <View style={[styles.column, isDesktop && { flex: 1 }]}>
+                <Card style={styles.card}>
+                  <SectionLabel style={{ marginBottom: 14 }}>Personal Info</SectionLabel>
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>Name</Text>
+                    {isEditing ? (
                       <TextInput
-                        style={[styles.input, { minWidth: 40, textAlign: 'center' }]}
-                        value={editData.heightFt}
-                        onChangeText={(text) => setEditData(prev => ({ ...prev, heightFt: text.replace(/[^0-9]/g, '') }))}
-                        keyboardType="number-pad"
-                        placeholder="ft"
-                        placeholderTextColor="#555"
-                        maxLength={1}
+                        style={styles.input}
+                        value={editData.name}
+                        onChangeText={(text) => setEditData((prev) => ({ ...prev, name: text }))}
+                        placeholder="Enter name"
+                        placeholderTextColor={STUDIO.textMuted}
                       />
-                      <Text style={styles.ftInSeparator}>&apos;</Text>
+                    ) : (
+                      <Text style={styles.value}>{txt(step1Data.name)}</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.divider} />
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>Age</Text>
+                    {isEditing ? (
                       <TextInput
-                        style={[styles.input, { minWidth: 40, textAlign: 'center' }]}
-                        value={editData.heightIn}
-                        onChangeText={(text) => setEditData(prev => ({ ...prev, heightIn: text.replace(/[^0-9]/g, '') }))}
+                        style={[styles.input, { minWidth: 84 }]}
+                        value={editData.age}
+                        onChangeText={(text) =>
+                          setEditData((prev) => ({ ...prev, age: text.replace(/[^0-9]/g, '') }))
+                        }
                         keyboardType="number-pad"
-                        placeholder="in"
-                        placeholderTextColor="#555"
-                        maxLength={2}
+                        placeholder="Age"
+                        placeholderTextColor={STUDIO.textMuted}
+                        maxLength={3}
                       />
-                      <Text style={styles.ftInSeparator}>&quot;</Text>
+                    ) : (
+                      <Text style={[styles.value, STUDIO.tabular]}>{txt(step1Data.age)}</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.divider} />
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>Gender</Text>
+                    {isEditing ? (
+                      <View style={styles.segmented}>
+                        <TouchableOpacity
+                          style={[
+                            styles.segBtn,
+                            editData.gender === 'Male' && styles.segBtnActive,
+                          ]}
+                          onPress={() => setEditData((prev) => ({ ...prev, gender: 'Male' }))}
+                        >
+                          <Text
+                            style={[
+                              styles.segTxt,
+                              editData.gender === 'Male' && styles.segTxtActive,
+                            ]}
+                          >
+                            Male
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.segBtn,
+                            editData.gender === 'Female' && styles.segBtnActive,
+                          ]}
+                          onPress={() => setEditData((prev) => ({ ...prev, gender: 'Female' }))}
+                        >
+                          <Text
+                            style={[
+                              styles.segTxt,
+                              editData.gender === 'Female' && styles.segTxtActive,
+                            ]}
+                          >
+                            Female
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <Text style={styles.value}>
+                        {step1Data.gender
+                          ? step1Data.gender.charAt(0).toUpperCase() + step1Data.gender.slice(1)
+                          : 'Not set'}
+                      </Text>
+                    )}
+                  </View>
+                </Card>
+
+                <Card style={styles.card}>
+                  <SectionLabel style={{ marginBottom: 14 }}>Body Metrics</SectionLabel>
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>Weight</Text>
+                    <View style={styles.inputGroup}>
+                      {isEditing ? (
+                        <>
+                          <TextInput
+                            style={[styles.input, { minWidth: 76 }]}
+                            value={editData.weight}
+                            onChangeText={(text) =>
+                              setEditData((prev) => ({
+                                ...prev,
+                                weight: text.replace(/[^0-9.]/g, ''),
+                              }))
+                            }
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                            placeholderTextColor={STUDIO.textMuted}
+                          />
+                          <View style={styles.segmentedSmall}>
+                            <TouchableOpacity
+                              style={[
+                                styles.segSmallBtn,
+                                weightUnit === 'kg' && styles.segBtnActive,
+                              ]}
+                              onPress={() => {
+                                if (weightUnit === 'lb' && editData.weight) {
+                                  setEditData((prev) => ({
+                                    ...prev,
+                                    weight: lbToKg(prev.weight),
+                                  }));
+                                }
+                                setWeightUnit('kg');
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.segSmallTxt,
+                                  weightUnit === 'kg' && styles.segTxtActive,
+                                ]}
+                              >
+                                kg
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.segSmallBtn,
+                                weightUnit === 'lb' && styles.segBtnActive,
+                              ]}
+                              onPress={() => {
+                                if (weightUnit === 'kg' && editData.weight) {
+                                  setEditData((prev) => ({
+                                    ...prev,
+                                    weight: kgToLb(prev.weight),
+                                  }));
+                                }
+                                setWeightUnit('lb');
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.segSmallTxt,
+                                  weightUnit === 'lb' && styles.segTxtActive,
+                                ]}
+                              >
+                                lb
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      ) : (
+                        <Text style={[styles.value, STUDIO.tabular]}>
+                          {step3Data.weightKg ? `${step3Data.weightKg} kg` : 'Not set'}
+                        </Text>
+                      )}
                     </View>
-                  )}
-                  <View style={styles.unitToggleContainer}>
-                    <TouchableOpacity
-                      style={[styles.unitToggleBtn, heightUnit === 'cm' && styles.unitToggleActive]}
-                      onPress={() => {
-                        if (heightUnit === 'ft') {
-                          const cm = ftInToCm(editData.heightFt, editData.heightIn);
-                          setEditData(prev => ({ ...prev, heightCm: String(Math.round(cm)) }));
-                        }
-                        setHeightUnit('cm');
-                      }}
-                    >
-                      <Text style={[styles.unitToggleText, heightUnit === 'cm' && styles.unitToggleTextActive]}>cm</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.unitToggleBtn, heightUnit === 'ft' && styles.unitToggleActive]}
-                      onPress={() => {
-                        if (heightUnit === 'cm' && editData.heightCm) {
-                          const ftIn = cmToFtIn(editData.heightCm);
-                          setEditData(prev => ({ ...prev, heightFt: ftIn.ft, heightIn: ftIn.in }));
-                        }
-                        setHeightUnit('ft');
-                      }}
-                    >
-                      <Text style={[styles.unitToggleText, heightUnit === 'ft' && styles.unitToggleTextActive]}>ft</Text>
-                    </TouchableOpacity>
                   </View>
-                </>
-              ) : (
-                <>
-                  <Text style={styles.value}>{txt(step3Data.heightCm)}</Text>
-                  <Text style={styles.unit}>cm</Text>
-                </>
-              )}
+
+                  <View style={styles.divider} />
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>Height</Text>
+                    <View style={styles.inputGroup}>
+                      {isEditing ? (
+                        <>
+                          {heightUnit === 'cm' ? (
+                            <TextInput
+                              style={[styles.input, { minWidth: 76 }]}
+                              value={editData.heightCm}
+                              onChangeText={(text) =>
+                                setEditData((prev) => ({
+                                  ...prev,
+                                  heightCm: text.replace(/[^0-9.]/g, ''),
+                                }))
+                              }
+                              keyboardType="decimal-pad"
+                              placeholder="0"
+                              placeholderTextColor={STUDIO.textMuted}
+                            />
+                          ) : (
+                            <View style={styles.ftInRow}>
+                              <TextInput
+                                style={[styles.input, { minWidth: 44, textAlign: 'center' }]}
+                                value={editData.heightFt}
+                                onChangeText={(text) =>
+                                  setEditData((prev) => ({
+                                    ...prev,
+                                    heightFt: text.replace(/[^0-9]/g, ''),
+                                  }))
+                                }
+                                keyboardType="number-pad"
+                                placeholder="ft"
+                                placeholderTextColor={STUDIO.textMuted}
+                                maxLength={1}
+                              />
+                              <Text style={styles.ftSep}>&apos;</Text>
+                              <TextInput
+                                style={[styles.input, { minWidth: 44, textAlign: 'center' }]}
+                                value={editData.heightIn}
+                                onChangeText={(text) =>
+                                  setEditData((prev) => ({
+                                    ...prev,
+                                    heightIn: text.replace(/[^0-9]/g, ''),
+                                  }))
+                                }
+                                keyboardType="number-pad"
+                                placeholder="in"
+                                placeholderTextColor={STUDIO.textMuted}
+                                maxLength={2}
+                              />
+                              <Text style={styles.ftSep}>&quot;</Text>
+                            </View>
+                          )}
+                          <View style={styles.segmentedSmall}>
+                            <TouchableOpacity
+                              style={[
+                                styles.segSmallBtn,
+                                heightUnit === 'cm' && styles.segBtnActive,
+                              ]}
+                              onPress={() => {
+                                if (heightUnit === 'ft') {
+                                  const cm = ftInToCm(editData.heightFt, editData.heightIn);
+                                  setEditData((prev) => ({
+                                    ...prev,
+                                    heightCm: String(Math.round(cm)),
+                                  }));
+                                }
+                                setHeightUnit('cm');
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.segSmallTxt,
+                                  heightUnit === 'cm' && styles.segTxtActive,
+                                ]}
+                              >
+                                cm
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[
+                                styles.segSmallBtn,
+                                heightUnit === 'ft' && styles.segBtnActive,
+                              ]}
+                              onPress={() => {
+                                if (heightUnit === 'cm' && editData.heightCm) {
+                                  const ftIn = cmToFtIn(editData.heightCm);
+                                  setEditData((prev) => ({
+                                    ...prev,
+                                    heightFt: ftIn.ft,
+                                    heightIn: ftIn.in,
+                                  }));
+                                }
+                                setHeightUnit('ft');
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.segSmallTxt,
+                                  heightUnit === 'ft' && styles.segTxtActive,
+                                ]}
+                              >
+                                ft
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      ) : (
+                        <Text style={[styles.value, STUDIO.tabular]}>
+                          {step3Data.heightCm ? `${step3Data.heightCm} cm` : 'Not set'}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+
+                  <View style={styles.divider} />
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>BMI</Text>
+                    {isEditing ? (
+                      <Text style={styles.mutedNote}>Recalculated on save</Text>
+                    ) : (
+                      <Badge label={step3Data.bmi ? String(step3Data.bmi) : 'N/A'} tone="brand" />
+                    )}
+                  </View>
+                </Card>
+              </View>
+
+              {/* Right Column */}
+              <View style={[styles.column, isDesktop && { flex: 1 }]}>
+                <Card style={styles.card}>
+                  <SectionLabel style={{ marginBottom: 14 }}>Hair Profile</SectionLabel>
+
+                  <Text style={[styles.label, { marginBottom: 10 }]}>Primary Concern</Text>
+                  {isEditing ? (
+                    <View style={styles.optionsGrid}>
+                      {problemOptions.map((opt) => {
+                        const active = editData.hairProblem === opt.id;
+                        return (
+                          <TouchableOpacity
+                            key={opt.id}
+                            style={[styles.optionChip, active && styles.optionChipActive]}
+                            onPress={() => setEditData((prev) => ({ ...prev, hairProblem: opt.id }))}
+                          >
+                            <Ionicons
+                              name={opt.icon}
+                              size={15}
+                              color={active ? STUDIO.brand : STUDIO.textMuted}
+                            />
+                            <Text style={[styles.optionTxt, active && styles.optionTxtActive]}>
+                              {opt.title}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={[styles.value, { textAlign: 'left' }]}>
+                      {getProblemTitle(primaryProblem)}
+                    </Text>
+                  )}
+
+                  <View style={styles.divider} />
+
+                  <Text style={[styles.label, { marginBottom: 10 }]}>Observed Duration</Text>
+                  {isEditing ? (
+                    <View style={styles.optionsGrid}>
+                      {durationOptions.map((opt) => {
+                        const active = editData.problemDuration === opt.id;
+                        return (
+                          <TouchableOpacity
+                            key={opt.id}
+                            style={[styles.optionChip, active && styles.optionChipActive]}
+                            onPress={() =>
+                              setEditData((prev) => ({ ...prev, problemDuration: opt.id }))
+                            }
+                          >
+                            <Ionicons
+                              name={opt.icon}
+                              size={15}
+                              color={active ? STUDIO.brand : STUDIO.textMuted}
+                            />
+                            <Text style={[styles.optionTxt, active && styles.optionTxtActive]}>
+                              {opt.title}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={[styles.value, { textAlign: 'left' }]}>
+                      {getDurationTitle(step4Data.problemDuration)}
+                    </Text>
+                  )}
+                </Card>
+
+                <Card style={styles.card}>
+                  <SectionLabel style={{ marginBottom: 14 }}>Account & Session</SectionLabel>
+
+                  <View style={styles.fieldRow}>
+                    <Text style={styles.label}>Workspace Mode</Text>
+                    <Badge
+                      label={isOfflineGuest ? 'Offline Guest' : user?.email || 'Local Profile'}
+                      tone={isOfflineGuest ? 'neutral' : 'positive'}
+                    />
+                  </View>
+
+                  <View style={styles.divider} />
+
+                  <View style={styles.accountActions}>
+                    <StudioButton
+                      label="Retake Survey"
+                      variant="secondary"
+                      icon="refresh-outline"
+                      iconPosition="left"
+                      onPress={handleResetSurvey}
+                      style={{ flex: 1 }}
+                    />
+                    <StudioButton
+                      label="Sign Out"
+                      variant="danger"
+                      icon="log-out-outline"
+                      iconPosition="left"
+                      onPress={handleLogout}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                </Card>
+              </View>
             </View>
           </View>
-          <View style={styles.divider} />
-
-          <View style={styles.row}>
-            <Text style={styles.label}>BMI</Text>
-            <Text style={[styles.value, { color: '#4ADE80' }]}>
-              {isEditing ? 'Auto-calculated' : step3Data.bmi}
-            </Text>
-          </View>
-        </View>
-
-        {/* Section 3: Hair Analysis */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Hair Analysis</Text>
-
-          {/* Problem (Multiple Choice Grid) */}
-          <Text style={[styles.label, { marginBottom: 12 }]}>Primary Problem</Text>
-          {isEditing ? (
-            <View style={styles.optionsGrid}>
-              {problemOptions.map(opt => (
-                <TouchableOpacity
-                  key={opt.id}
-                  style={[styles.optionChip, editData.hairProblem === opt.id && styles.optionChipActive]}
-                  onPress={() => setEditData(prev => ({ ...prev, hairProblem: opt.id }))}
-                >
-                  <Text style={styles.optionIcon}>{opt.icon}</Text>
-                  <Text style={[styles.optionTitle, editData.hairProblem === opt.id && styles.optionTitleActive]}>
-                    {opt.title}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.value}>{getProblemTitle(primaryProblem)}</Text>
-          )}
-
-          <View style={styles.divider} />
-
-          {/* Duration (Multiple Choice Grid) */}
-          <Text style={[styles.label, { marginBottom: 12 }]}>Duration</Text>
-          {isEditing ? (
-            <View style={styles.optionsGrid}>
-              {durationOptions.map(opt => (
-                <TouchableOpacity
-                  key={opt.id}
-                  style={[styles.optionChip, editData.problemDuration === opt.id && styles.optionChipActive]}
-                  onPress={() => setEditData(prev => ({ ...prev, problemDuration: opt.id }))}
-                >
-                  <Text style={styles.optionIcon}>{opt.icon}</Text>
-                  <Text style={[styles.optionTitle, editData.problemDuration === opt.id && styles.optionTitleActive]}>
-                    {opt.title}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.value}>{getDurationTitle(step4Data.problemDuration)}</Text>
-          )}
-
-        </View>
-
-        {/* Section 4: Account & App Controls */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Account</Text>
-          <View style={styles.row}>
-            <Text style={styles.label}>Mode</Text>
-            <Text style={styles.value}>
-              {isOfflineGuest ? 'Offline Guest' : user?.email || 'Local Profile'}
-            </Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-            <TouchableOpacity
-              onPress={handleResetSurvey}
-              style={{
-                flex: 1,
-                backgroundColor: 'rgba(255,255,255,0.06)',
-                paddingVertical: 12,
-                borderRadius: 10,
-                alignItems: 'center',
-                borderWidth: 1,
-                borderColor: 'rgba(255,255,255,0.1)',
-              }}
-            >
-              <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>Retake Survey</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={handleLogout}
-              style={{
-                flex: 1,
-                backgroundColor: 'rgba(239,68,68,0.12)',
-                paddingVertical: 12,
-                borderRadius: 10,
-                alignItems: 'center',
-                borderWidth: 1,
-                borderColor: 'rgba(239,68,68,0.3)',
-              }}
-            >
-              <Text style={{ color: '#f87171', fontSize: 13, fontWeight: '700' }}>Sign Out</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-      </ScrollView>
-      <BottomNavbar activeTab="profile" />
-    </SafeAreaView>
+        </ScrollView>
+      )}
+    </AppShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a0f' },
+  scrollOuter: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 40,
+  },
+  scrollOuterDesktop: {
+    paddingHorizontal: 32,
+    paddingTop: 28,
+    paddingBottom: 56,
+  },
+  container: {
+    width: '100%',
+    maxWidth: STUDIO.layout.maxContentWidth,
+    alignSelf: 'center',
+    gap: 20,
+  },
 
-  // Empty State
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 30 },
-  emptyIcon: { fontSize: 50, marginBottom: 20 },
-  emptyTitle: { fontSize: 24, fontWeight: '800', color: '#fff', marginBottom: 10 },
-  emptyText: { fontSize: 14, color: '#777', textAlign: 'center', lineHeight: 22, marginBottom: 20 },
-  redirectText: { fontSize: 12, color: '#4ADE80', marginBottom: 30 },
-  startButton: { backgroundColor: '#4ADE80', paddingVertical: 14, paddingHorizontal: 40, borderRadius: 14 },
-  startButtonText: { color: '#000', fontSize: 15, fontWeight: '700' },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingBottom: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: STUDIO.borderSubtle,
+  },
+  title: {
+    color: STUDIO.text,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.7,
+    marginTop: 4,
+  },
+  subtitle: {
+    color: STUDIO.textSecondary,
+    fontSize: 13.5,
+    marginTop: 4,
+    lineHeight: 19,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
 
-  // Filled Profile
-  scrollContent: { padding: 24, paddingBottom: 60 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 30 },
-  headerTitle: { fontSize: 28, fontWeight: '800', color: '#fff', marginBottom: 8 },
-  headerSub: { fontSize: 14, color: '#555' },
-  headerActions: { flexDirection: 'row', gap: 10, marginTop: 5 },
-  editBtn: { backgroundColor: 'rgba(255,255,255,0.08)', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', marginTop: 5 },
-  editBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  saveBtn: { backgroundColor: '#4ADE80', paddingVertical: 8, paddingHorizontal: 20, borderRadius: 10 },
-  saveBtnText: { color: '#000', fontSize: 14, fontWeight: '700' },
-  cancelBtn: { backgroundColor: 'rgba(255,255,255,0.05)', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  cancelBtnText: { color: '#777', fontSize: 14, fontWeight: '600' },
+  grid: {
+    gap: 16,
+  },
+  row: { flexDirection: 'row', alignItems: 'flex-start' },
+  col: { flexDirection: 'column' },
+  column: {
+    gap: 16,
+  },
 
-  card: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 20, padding: 20, marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  cardTitle: { color: '#4ADE80', fontSize: 14, fontWeight: '700', letterSpacing: 1, marginBottom: 15, textTransform: 'uppercase' },
+  card: {
+    padding: 20,
+  },
+  fieldRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 34,
+  },
+  label: {
+    color: STUDIO.textSecondary,
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  value: {
+    color: STUDIO.text,
+    fontSize: 14.5,
+    fontWeight: '600',
+    textAlign: 'right',
+  },
+  mutedNote: {
+    color: STUDIO.textMuted,
+    fontSize: 12.5,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: STUDIO.borderSubtle,
+    marginVertical: 14,
+  },
 
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
-  inputGroup: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-  unit: { color: '#555', fontSize: 14, fontWeight: '500', marginLeft: 6 },
-  label: { color: '#777', fontSize: 14, fontWeight: '500' },
-  value: { color: '#fff', fontSize: 15, fontWeight: '600', textAlign: 'right' },
+  inputGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  input: {
+    color: STUDIO.text,
+    fontSize: 14,
+    fontWeight: '600',
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: STUDIO.radius.sm,
+    backgroundColor: STUDIO.surfaceInset,
+    borderWidth: 1,
+    borderColor: STUDIO.borderStrong,
+    textAlign: 'right',
+    minWidth: 120,
+    ...STUDIO.webOutlineNone,
+  },
+  ftInRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  ftSep: {
+    color: STUDIO.textMuted,
+    fontSize: 15,
+    fontWeight: '600',
+  },
 
-  input: { color: '#fff', fontSize: 15, fontWeight: '600', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(74, 222, 128, 0.3)', textAlign: 'right' },
-  divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.05)', marginVertical: 12 },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: STUDIO.surfaceInset,
+    borderRadius: STUDIO.radius.sm,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+  },
+  segBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: STUDIO.radius.xs,
+    ...STUDIO.webPointer,
+  },
+  segBtnActive: {
+    backgroundColor: STUDIO.surfaceElevated,
+  },
+  segTxt: {
+    color: STUDIO.textMuted,
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  segTxtActive: {
+    color: STUDIO.text,
+  },
 
-  // Gender Toggle
-  genderToggle: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 10, padding: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  genderBtn: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 8 },
-  genderBtnActive: { backgroundColor: 'rgba(74, 222, 128, 0.15)' },
-  genderText: { color: '#777', fontSize: 14, fontWeight: '600' },
-  genderTextActive: { color: '#4ADE80', fontWeight: '700' },
+  segmentedSmall: {
+    flexDirection: 'row',
+    backgroundColor: STUDIO.surfaceInset,
+    borderRadius: STUDIO.radius.sm,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+  },
+  segSmallBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: STUDIO.radius.xs,
+    ...STUDIO.webPointer,
+  },
+  segSmallTxt: {
+    color: STUDIO.textMuted,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
 
-  // Unit Toggles (kg/lb & cm/ft)
-  unitToggleContainer: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 2, marginLeft: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  unitToggleBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  unitToggleActive: { backgroundColor: 'rgba(74, 222, 128, 0.15)' },
-  unitToggleText: { color: '#555', fontSize: 12, fontWeight: '700' },
-  unitToggleTextActive: { color: '#4ADE80' },
+  optionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  optionChip: {
+    width: '48.2%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 11,
+    borderRadius: STUDIO.radius.md,
+    backgroundColor: STUDIO.surfaceInset,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+    ...STUDIO.webPointer,
+  },
+  optionChipActive: {
+    borderColor: STUDIO.brandBorder,
+    backgroundColor: STUDIO.surfaceElevated,
+  },
+  optionTxt: {
+    color: STUDIO.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '500',
+    flex: 1,
+  },
+  optionTxtActive: {
+    color: STUDIO.text,
+    fontWeight: '600',
+  },
 
-  // Feet/Inches specific
-  ftInContainer: { flexDirection: 'row', alignItems: 'center' },
-  ftInSeparator: { color: '#777', fontSize: 16, fontWeight: '700', marginHorizontal: 2 },
-
-  // Options Grid
-  optionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-start' },
-  optionChip: { width: '48%', backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', gap: 8 },
-  optionChipActive: { backgroundColor: 'rgba(74, 222, 128, 0.1)', borderColor: '#4ADE80' },
-  optionIcon: { fontSize: 18 },
-  optionTitle: { color: '#888', fontSize: 12, fontWeight: '600', flex: 1 },
-  optionTitleActive: { color: '#fff' },
-
-  // Photos
-  photosGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  photoWrap: { width: (width - 70) / 3, aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: '#111', position: 'relative' },
-  photo: { width: '100%', height: '100%', resizeMode: 'cover' },
-  photoLabel: { position: 'absolute', bottom: 5, left: 0, right: 0, textAlign: 'center', color: '#fff', fontSize: 10, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  accountActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
 });
 
 export default Profile;

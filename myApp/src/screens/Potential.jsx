@@ -1,80 +1,45 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
-  Animated,
-  StatusBar,
-  ActivityIndicator,
-  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+
 import { useAuth } from '../context/AuthContext';
 import { getAnalytics } from '../components/callables';
-import BottomNavbar from '../components/BottomNavbar';
+import { STUDIO } from '../theme/tokens';
+import AppShell from '../components/AppShell';
+import {
+  Badge,
+  Card,
+  FeedbackState,
+  LoadingState,
+  ProgressBar,
+  SectionLabel,
+} from '../components/ui/Primitives';
 
 const CACHE_KEY = 'analyze_cache_v3';
 const METRIC_KEYS = ['Hairline', 'Density', 'Scalp Health', 'Thickness', 'Shed Control', 'DHT Blocking'];
 
+const safeNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
 export default function PotentialScreen() {
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+  const isTablet = width >= STUDIO.layout.tabletBreakpoint && !isDesktop;
+
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const { cachedUserData } = useAuth();
-  
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
 
-  useEffect(() => {
-    const loadPotential = async () => {
-      try {
-        // 1. Try memory cache first
-        if (cachedUserData?.presentData) {
-          setData({
-            present: cachedUserData.presentData['Maxxing Potential'] || cachedUserData.presentData['Overall Hair'] || 0,
-            future: cachedUserData.futureData ? (cachedUserData.futureData['Maxxing Potential'] || cachedUserData.futureData['Overall Hair'] || 0) : 0,
-            rawPresent: cachedUserData.presentData,
-            rawFuture: cachedUserData.futureData || {},
-          });
-          setIsLoading(false);
-          return;
-        }
-
-        // 2. Try AsyncStorage offline cache
-        const cached =
-          (await AsyncStorage.getItem(CACHE_KEY)) ||
-          (await AsyncStorage.getItem('hairAnalysisData'));
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          setData({
-            present: parsed.present['Maxxing Potential'] || parsed.present['Overall Hair'] || 0,
-            future: parsed.future['Maxxing Potential'] || parsed.future['Overall Hair'] || 0,
-            rawPresent: parsed.present,
-            rawFuture: parsed.future,
-          });
-          setIsLoading(false);
-          // fetch silently in background
-          fetchFromFirebase();
-          return;
-        }
-
-        // 3. Fallback to Firebase
-        await fetchFromFirebase();
-
-      } catch (e) {
-        console.warn('Potential fetch err', e);
-        setError("Could not load your potential.");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
-    loadPotential();
-  }, [cachedUserData]);
-
-  const fetchFromFirebase = async () => {
+  const fetchFromFirebase = useCallback(async (hasCached) => {
     try {
       const res = await getAnalytics();
       if (res.data?.present) {
@@ -85,329 +50,335 @@ export default function PotentialScreen() {
         };
         await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(shaped));
         setData({
-          present: res.data.present['Maxxing Potential'] || res.data.present['Overall Hair'] || 0,
-          future: res.data.future['Maxxing Potential'] || res.data.future['Overall Hair'] || 0,
+          present: safeNum(res.data.present['Maxxing Potential'] || res.data.present['Overall Hair']),
+          future: safeNum(res.data.future?.['Maxxing Potential'] || res.data.future?.['Overall Hair']),
           rawPresent: res.data.present,
-          rawFuture: res.data.future,
+          rawFuture: res.data.future || {},
         });
-      } else {
-        setError("No analysis found. Complete your onboarding survey!");
+        setError(null);
+      } else if (!hasCached) {
+        setError('Complete your baseline hair scan to calculate your projected outlook.');
       }
-    } catch (e) {
-      if (!data) setError("Failed to connect to servers.");
+    } catch {
+      if (!hasCached) setError('Could not load outlook data right now.');
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (!isLoading && data) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
-        Animated.timing(slideAnim, { toValue: 0, duration: 600, useNativeDriver: true })
-      ]).start();
-    }
-  }, [isLoading, data]);
+    const loadPotential = async () => {
+      try {
+        if (cachedUserData?.presentData) {
+          setData({
+            present: safeNum(
+              cachedUserData.presentData['Maxxing Potential'] || cachedUserData.presentData['Overall Hair']
+            ),
+            future: cachedUserData.futureData
+              ? safeNum(
+                  cachedUserData.futureData['Maxxing Potential'] ||
+                    cachedUserData.futureData['Overall Hair']
+                )
+              : 0,
+            rawPresent: cachedUserData.presentData,
+            rawFuture: cachedUserData.futureData || {},
+          });
+          setIsLoading(false);
+          return;
+        }
+
+        const cached =
+          (await AsyncStorage.getItem(CACHE_KEY)) ||
+          (await AsyncStorage.getItem('hairAnalysisData'));
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          setData({
+            present: safeNum(parsed.present?.['Maxxing Potential'] || parsed.present?.['Overall Hair']),
+            future: safeNum(parsed.future?.['Maxxing Potential'] || parsed.future?.['Overall Hair']),
+            rawPresent: parsed.present || {},
+            rawFuture: parsed.future || {},
+          });
+          setIsLoading(false);
+          fetchFromFirebase(true);
+          return;
+        }
+
+        await fetchFromFirebase(false);
+      } catch (e) {
+        console.warn('Potential fetch err', e);
+        setError('Could not load your potential outlook.');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadPotential();
+  }, [cachedUserData, fetchFromFirebase]);
+
+  const netGain = data ? Math.max(0, data.future - data.present) : 0;
 
   return (
-    <SafeAreaView style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
-      
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>YOUR POTENTIAL</Text>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {isLoading ? (
-          <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#00C853" />
-            <Text style={styles.loadingText}>Calculating potential...</Text>
-          </View>
-        ) : error ? (
-          <View style={styles.centerContainer}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        ) : data ? (
-          <Animated.View style={[styles.content, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-            
-            <Text style={styles.introText}>
-              Based on your hair assessment, here is where you stand today and the peak aesthetic you can achieve.
-            </Text>
-
-            {/* Starting Potential */}
-            <View style={styles.card}>
-              <View style={styles.badgeWrapper}>
-                <View style={[styles.badgeDot, { backgroundColor: '#8E8E93' }]} />
-                <Text style={styles.badgeText}>STARTING POTENTIAL</Text>
-              </View>
-              <Text style={styles.scoreText}>{data.present.toFixed(1)}<Text style={styles.scoreTotal}>/10</Text></Text>
-              <Text style={styles.cardDesc}>Your baseline hair health score before starting the regimen.</Text>
-            </View>
-
-            {/* Connection Arrow */}
-            <View style={styles.arrowContainer}>
-              <Text style={styles.arrowIcon}>↓</Text>
-            </View>
-
-            {/* Final Potential */}
-            <View style={[styles.card, styles.cardActive]}>
-              <View style={styles.badgeWrapper}>
-                <View style={[styles.badgeDot, { backgroundColor: '#00C853' }]} />
-                <Text style={styles.badgeTextActive}>FINAL POTENTIAL</Text>
-              </View>
-              <Text style={styles.scoreTextActive}>{data.future.toFixed(1)}<Text style={styles.scoreTotalActive}>/10</Text></Text>
-              <Text style={styles.cardDescActive}>Your projected peak with 100% adherence to the 12-week protocol.</Text>
-            </View>
-
-            {/* Difference highlight */}
-            <View style={styles.deltaBox}>
-              <Text style={styles.deltaText}>
-                +{ (data.future - data.present).toFixed(1) } point improvement possible!
+    <AppShell activeTab="potential">
+      {isLoading ? (
+        <LoadingState label="Calculating outlook…" />
+      ) : error && !data ? (
+        <FeedbackState
+          icon="analytics-outline"
+          title="No Assessment Yet"
+          message={error}
+          actionLabel="Go to Hair Analysis"
+          onAction={() => router.push('/Analyze')}
+        />
+      ) : data ? (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+        >
+          <View style={styles.container}>
+            <View style={styles.header}>
+              <SectionLabel>12-Week Projection</SectionLabel>
+              <Text style={styles.title}>Projected Outlook</Text>
+              <Text style={styles.subtitle}>
+                Side-by-side comparison of your baseline assessment and achievable peak with
+                consistent protocol adherence.
               </Text>
             </View>
 
-            {/* Detailed Metrics Breakdown */}
-            <View style={styles.metricsWrapper}>
-              <Text style={styles.metricsTitle}>POTENTIAL BREAKDOWN</Text>
-              
-              {METRIC_KEYS.map((key, i) => {
-                const p = data?.rawPresent?.[key] || 0;
-                const f = data?.rawFuture?.[key] || 0;
-                const diff = (f - p).toFixed(1);
-                
+            {/* 3-Column Comparison Strip */}
+            <View style={[styles.summaryGrid, isDesktop || isTablet ? styles.row : styles.col]}>
+              <Card style={[styles.summaryCard, (isDesktop || isTablet) && { flex: 1 }]}>
+                <SectionLabel>STARTING POTENTIAL</SectionLabel>
+                <View style={styles.scoreRow}>
+                  <Text style={[styles.scoreVal, STUDIO.tabular]}>{data.present.toFixed(1)}</Text>
+                  <Text style={styles.scoreTotal}>/10</Text>
+                </View>
+                <Text style={styles.cardNote}>Baseline score before starting your regimen.</Text>
+              </Card>
+
+              <Card style={[styles.gainCard, (isDesktop || isTablet) && { flex: 0.9 }]}>
+                <SectionLabel style={{ color: STUDIO.positive }}>Estimated Upside</SectionLabel>
+                <View style={styles.scoreRow}>
+                  <Text style={[styles.gainVal, STUDIO.tabular]}>+{netGain.toFixed(1)}</Text>
+                  <Text style={styles.scoreTotal}>pts</Text>
+                </View>
+                <Badge label="12-Week Window" tone="positive" icon="trending-up-outline" />
+              </Card>
+
+              <Card style={[styles.peakCard, (isDesktop || isTablet) && { flex: 1 }]}>
+                <SectionLabel style={{ color: STUDIO.brand }}>Projected Peak</SectionLabel>
+                <View style={styles.scoreRow}>
+                  <Text style={[styles.scoreVal, STUDIO.tabular]}>{data.future.toFixed(1)}</Text>
+                  <Text style={styles.scoreTotal}>/10</Text>
+                </View>
+                <Text style={styles.cardNote}>Target with full adherence to scheduled tasks.</Text>
+              </Card>
+            </View>
+
+            {/* Range Breakdown Table */}
+            <View style={styles.sectionHeader}>
+              <SectionLabel>Indicator Breakdown</SectionLabel>
+              <Text style={styles.sectionHint}>Vertical marker indicates baseline position</Text>
+            </View>
+
+            <Card padded={false} style={styles.tableCard}>
+              {METRIC_KEYS.map((key, idx) => {
+                const p = safeNum(data.rawPresent?.[key]);
+                const f = safeNum(data.rawFuture?.[key]);
+                const diff = Math.max(0, f - p);
+
                 return (
-                  <View key={key} style={styles.metricRow}>
-                    <Text style={styles.metricLabel}>{key.toUpperCase()}</Text>
-                    <View style={styles.metricValues}>
-                      <Text style={styles.metricOld}>{p.toFixed(1)}</Text>
-                      <Text style={styles.metricArrow}>→</Text>
-                      <Text style={styles.metricNew}>{f.toFixed(1)}</Text>
-                      <View style={styles.metricDelta}>
-                        <Text style={styles.metricDeltaText}>+{diff}</Text>
+                  <View
+                    key={key}
+                    style={[
+                      styles.tableRow,
+                      idx < METRIC_KEYS.length - 1 && styles.tableBorder,
+                    ]}
+                  >
+                    <View style={styles.labelCol}>
+                      <Text style={styles.metricName}>{key}</Text>
+                    </View>
+
+                    <View style={styles.barCol}>
+                      <ProgressBar
+                        percent={f * 10}
+                        markerPercent={p * 10}
+                        color={STUDIO.positive}
+                        trackColor={STUDIO.borderSubtle}
+                        height={4}
+                      />
+                    </View>
+
+                    <View style={styles.valuesCol}>
+                      <Text style={[styles.oldVal, STUDIO.tabular]}>{p.toFixed(1)}</Text>
+                      <Ionicons name="arrow-forward" size={12} color={STUDIO.textMuted} />
+                      <Text style={[styles.newVal, STUDIO.tabular]}>{f.toFixed(1)}</Text>
+                      <View style={styles.deltaPill}>
+                        <Text style={[styles.deltaTxt, STUDIO.tabular]}>+{diff.toFixed(1)}</Text>
                       </View>
                     </View>
                   </View>
                 );
               })}
-            </View>
-
-          </Animated.View>
-        ) : null}
-      </ScrollView>
-
-      <BottomNavbar activeTab="potential" />
-    </SafeAreaView>
+            </Card>
+          </View>
+        </ScrollView>
+      ) : null}
+    </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#000000',
+  scrollOuter: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 40,
+  },
+  scrollOuterDesktop: {
+    paddingHorizontal: 32,
+    paddingTop: 28,
+    paddingBottom: 56,
+  },
+  container: {
+    width: '100%',
+    maxWidth: STUDIO.layout.maxContentWidth,
+    alignSelf: 'center',
+    gap: 20,
   },
   header: {
-    paddingVertical: 20,
-    alignItems: 'center',
+    paddingBottom: 18,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.07)',
+    borderBottomColor: STUDIO.borderSubtle,
+    gap: 4,
   },
-  headerTitle: {
-    color: '#FFF',
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 2.2,
+  title: {
+    color: STUDIO.text,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.7,
   },
-  scroll: {
-    padding: 24,
-    paddingBottom: 100,
-    flexGrow: 1,
+  subtitle: {
+    color: STUDIO.textSecondary,
+    fontSize: 13.5,
+    lineHeight: 20,
+    maxWidth: 620,
   },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    minHeight: 400,
+
+  row: { flexDirection: 'row' },
+  col: { flexDirection: 'column' },
+  summaryGrid: {
+    gap: 14,
   },
-  loadingText: {
-    color: '#8E8E93',
-    marginTop: 16,
-    fontSize: 14,
-    fontWeight: '500',
+  summaryCard: {
+    gap: 8,
   },
-  errorText: {
-    color: '#ef4444',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
+  gainCard: {
+    gap: 8,
+    backgroundColor: STUDIO.positiveSoft,
+    borderColor: STUDIO.positiveBorder,
   },
-  content: {
-    alignItems: 'center',
+  peakCard: {
+    gap: 8,
+    backgroundColor: STUDIO.surfaceElevated,
+    borderColor: STUDIO.brandBorder,
   },
-  introText: {
-    color: '#8E8E93',
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginBottom: 28,
-  },
-  card: {
-    width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
-    alignItems: 'center',
-  },
-  cardActive: {
-    backgroundColor: 'rgba(0,200,83,0.08)',
-    borderColor: 'rgba(0,200,83,0.32)',
-  },
-  badgeWrapper: {
+  scoreRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    marginBottom: 16,
+    alignItems: 'baseline',
+    gap: 4,
   },
-  badgeDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
+  scoreVal: {
+    color: STUDIO.text,
+    fontSize: 38,
+    fontWeight: '700',
+    letterSpacing: -1.2,
   },
-  badgeText: {
-    color: '#9ca3af',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  badgeTextActive: {
-    color: '#00C853',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  scoreText: {
-    color: '#e5e7eb',
-    fontSize: 56,
-    fontWeight: '900',
-    letterSpacing: -1,
-    marginBottom: 8,
-  },
-  scoreTextActive: {
-    color: '#FFF',
-    fontSize: 64,
-    fontWeight: '900',
-    letterSpacing: -1,
-    marginBottom: 8,
+  gainVal: {
+    color: STUDIO.positive,
+    fontSize: 38,
+    fontWeight: '700',
+    letterSpacing: -1.2,
   },
   scoreTotal: {
-    fontSize: 24,
-    color: '#6b7280',
+    color: STUDIO.textMuted,
+    fontSize: 14,
     fontWeight: '600',
   },
-  scoreTotalActive: {
-    fontSize: 24,
-    color: '#00C853',
-    fontWeight: '600',
+  cardNote: {
+    color: STUDIO.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
-  cardDesc: {
-    color: '#8E8E93',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  cardDescActive: {
-    color: '#D1D5DB',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  arrowContainer: {
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  arrowIcon: {
-    color: '#374151',
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  deltaBox: {
-    marginTop: 28,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderRadius: 100,
-    marginBottom: 36,
-  },
-  deltaText: {
-    color: '#000',
-    fontWeight: '800',
-    fontSize: 14,
-  },
-  metricsWrapper: {
-    width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.09)',
-  },
-  metricsTitle: {
-    color: '#8E8E93',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
-    marginBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-    paddingBottom: 10,
-  },
-  metricRow: {
+
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
   },
-  metricLabel: {
-    color: '#E5E7EB',
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.5,
+  sectionHint: {
+    color: STUDIO.textMuted,
+    fontSize: 11.5,
   },
-  metricValues: {
+
+  tableCard: {
+    overflow: 'hidden',
+  },
+  tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    flexWrap: 'wrap',
+    paddingHorizontal: 18,
+    paddingVertical: 15,
+    gap: 14,
   },
-  metricOld: {
-    color: '#8E8E93',
+  tableBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: STUDIO.borderSubtle,
+  },
+  labelCol: {
+    minWidth: 120,
+    flex: 0.7,
+  },
+  metricName: {
+    color: STUDIO.text,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  barCol: {
+    flex: 1.3,
+    minWidth: 130,
+  },
+  valuesCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  oldVal: {
+    color: STUDIO.textMuted,
+    fontSize: 13,
+    minWidth: 24,
+    textAlign: 'right',
+  },
+  newVal: {
+    color: STUDIO.text,
     fontSize: 14,
     fontWeight: '700',
+    minWidth: 24,
+    textAlign: 'right',
   },
-  metricArrow: {
-    color: '#4B5563',
-    fontSize: 14,
-  },
-  metricNew: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  metricDelta: {
-    backgroundColor: 'rgba(0,200,83,0.14)',
+  deltaPill: {
+    backgroundColor: STUDIO.positiveSoft,
+    borderWidth: 1,
+    borderColor: STUDIO.positiveBorder,
+    borderRadius: STUDIO.radius.xs,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
-    marginLeft: 4,
+    marginLeft: 2,
   },
-  metricDeltaText: {
-    color: '#00C853',
-    fontSize: 12,
-    fontWeight: '800',
-  }
+  deltaTxt: {
+    color: STUDIO.positive,
+    fontSize: 11,
+    fontWeight: '700',
+  },
 });

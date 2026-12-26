@@ -1,291 +1,435 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
-  Animated,
-  StatusBar,
-  Platform,
   TouchableOpacity,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { auth, db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
-import { generateWeeklySnapshot } from '../components/callables';
+import { Ionicons } from '@expo/vector-icons';
 
-// ─── Bulletproof Markdown Parser ──────────────────────────────────────────
+import { auth, db } from '../config/firebase';
+import { generateWeeklySnapshot } from '../components/callables';
+import { STUDIO } from '../theme/tokens';
+import AppShell from '../components/AppShell';
+import {
+  Badge,
+  Card,
+  FeedbackState,
+  SectionLabel,
+} from '../components/ui/Primitives';
+
+const SECTION_META = {
+  snapshot: { label: "This Week's Hair Snapshot", icon: 'scan-outline' },
+  review: { label: 'Your Week in Review', icon: 'list-outline' },
+  built: { label: 'What This Week Built', icon: 'git-merge-outline' },
+  potential: { label: 'Current Potential', icon: 'trending-up-outline' },
+  motivation: { label: 'Adherence Note', icon: 'ribbon-outline' },
+  closing: { label: 'Looking Ahead', icon: 'compass-outline' },
+};
+
+// Keep emoji header regex intact so output from localBackend.ts / Firestore parses cleanly
 const parseSnapshotText = (text) => {
   if (!text) return [];
-  
+
   const sections = [
-    { key: 'snapshot', title: '🪞 THIS WEEK\'S HAIR SNAPSHOT' },
+    { key: 'snapshot', title: "🪞 THIS WEEK'S HAIR SNAPSHOT" },
     { key: 'review', title: '📋 YOUR WEEK IN REVIEW' },
     { key: 'built', title: '🔗 WHAT THIS WEEK BUILT' },
     { key: 'potential', title: '💡 YOUR CURRENT POTENTIAL' },
     { key: 'motivation', title: '🌟 MOTIVATION MOMENT' },
-    { key: 'closing', title: '🌱 ONE OPTIMISTIC CLOSING LINE' }
+    { key: 'closing', title: '🌱 ONE OPTIMISTIC CLOSING LINE' },
   ];
 
-  // Split text using Regex that ignores exact spacing/quoting differences around headers
   const splitRegex = /###\s*🪞.*|###\s*📋.*|###\s*🔗.*|###\s*💡.*|###\s*🌟.*|###\s*🌱.*/g;
-  const parts = text.split(splitRegex).filter(part => part.trim().length > 0);
-
-  // Match headers found in the text to map content correctly
+  const parts = text.split(splitRegex).filter((part) => part.trim().length > 0);
   const foundHeaders = text.match(splitRegex) || [];
 
-  return sections.map((sec, index) => {
-    // Find the matching header in the actual text (ignoring exact string match)
-    const foundIdx = foundHeaders.findIndex(h => h.includes(sec.title.substring(2))); // check by emoji/core text
-    const content = foundIdx !== -1 && parts[foundIdx] ? parts[foundIdx].trim() : '';
-
-    return {
-      id: sec.key,
-      title: sec.title,
-      content: content
-    };
-  }).filter(sec => sec.content.length > 0); // Don't render empty cards
+  return sections
+    .map((sec) => {
+      const foundIdx = foundHeaders.findIndex((h) => h.includes(sec.title.substring(2)));
+      const content = foundIdx !== -1 && parts[foundIdx] ? parts[foundIdx].trim() : '';
+      const meta = SECTION_META[sec.key];
+      return {
+        id: sec.key,
+        title: meta ? meta.label : sec.title.replace(/^[^\w]+/, ''),
+        icon: meta ? meta.icon : 'document-text-outline',
+        content,
+      };
+    })
+    .filter((sec) => sec.content.length > 0);
 };
 
-// ─── Shared: Staggered Fade-In ────────────────────────────────────────────────
-const AnimEntry = ({ children, delay = 0, style }) => {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(16)).current;
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(opacity, { toValue: 1, duration: 480, delay, useNativeDriver: true }),
-      Animated.timing(translateY, { toValue: 0, duration: 480, delay, useNativeDriver: true }),
-    ]).start();
-  }, [delay, opacity, translateY]);
-  return (
-    <Animated.View style={[{ opacity, transform: [{ translateY }] }, style]}>
-      {children}
-    </Animated.View>
-  );
-};
-
-// ─── Skeleton Shimmer Component ────────────────────────────────────────────────
-const SkeletonCard = ({ delay }) => (
-  <AnimEntry delay={delay} style={styles.card}>
+const SkeletonCard = () => (
+  <Card style={styles.card}>
     <View style={styles.skeletonHeader} />
     <View style={styles.skeletonLine} />
-    <View style={[styles.skeletonLine, { width: '80%' }]} />
-    <View style={styles.skeletonLine} />
-  </AnimEntry>
+    <View style={[styles.skeletonLine, { width: '78%' }]} />
+    <View style={[styles.skeletonLine, { width: '62%' }]} />
+  </Card>
 );
 
 export default function WeeklySnapshotScreen() {
   const params = useLocalSearchParams();
   const weekEndDay = params.weekEndDay || '7';
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
 
   const [isLoading, setIsLoading] = useState(true);
   const [sections, setSections] = useState([]);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchSnapshot = async () => {
-      try {
-        let rawText = '';
-        if (auth.currentUser) {
-          try {
-            const docRef = doc(db, 'users', auth.currentUser.uid, 'weeklySnapshots', `week_${weekEndDay}`);
-            const snap = await getDoc(docRef);
-            if (snap.exists() && snap.data().snapshotText) {
-              rawText = snap.data().snapshotText;
-            }
-          } catch {
-            // Fall through to local generator if offline
+  const fetchSnapshot = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      let rawText = '';
+      if (auth.currentUser) {
+        try {
+          const docRef = doc(db, 'users', auth.currentUser.uid, 'weeklySnapshots', `week_${weekEndDay}`);
+          const snap = await getDoc(docRef);
+          if (snap.exists() && snap.data().snapshotText) {
+            rawText = snap.data().snapshotText;
           }
+        } catch {
+          // Offline fallback below
         }
-
-        if (!rawText) {
-          const res = await generateWeeklySnapshot({ weekEndDay: Number(weekEndDay) });
-          rawText = res.data.text;
-        }
-
-        const parsed = parseSnapshotText(rawText);
-        setSections(parsed);
-      } catch (e) {
-        console.error('Snapshot fetch error:', e);
-        setError('Could not load your weekly review.');
-      } finally {
-        setIsLoading(false);
       }
-    };
 
-    fetchSnapshot();
+      if (!rawText) {
+        const res = await generateWeeklySnapshot({ weekEndDay: Number(weekEndDay) });
+        rawText = res.data.text;
+      }
+
+      setSections(parseSnapshotText(rawText));
+    } catch (e) {
+      console.error('Snapshot fetch error:', e);
+      setError('Could not load your weekly review right now.');
+    } finally {
+      setIsLoading(false);
+    }
   }, [weekEndDay]);
+
+  useEffect(() => {
+    fetchSnapshot();
+  }, [fetchSnapshot]);
 
   const renderSectionContent = (id, content) => {
     if (!content) return null;
 
     if (id === 'review') {
-      const lines = content.split('\n').filter(l => l.trim().length > 0);
-      return lines.map((line, idx) => {
-        let bgColor = '#111a11';
-        let borderColor = '#1c2c1c';
-        
-        if (line.includes('✅')) { bgColor = '#0a2e16'; borderColor = '#22c55e'; }
-        else if (line.includes('⚠️')) { bgColor = '#2d1b09'; borderColor = '#f59e0b'; }
-        else if (line.includes('❌')) { bgColor = '#2e0a16'; borderColor = '#ef4444'; }
+      const lines = content.split('\n').filter((l) => l.trim().length > 0);
+      return (
+        <View style={{ gap: 8 }}>
+          {lines.map((line, idx) => {
+            let tone = 'neutral';
+            let icon = 'ellipse-outline';
+            let iconColor = STUDIO.textMuted;
 
-        const cleanLine = line.replace(/^(✅|⚠️|❌)\s*/, '');
-        // More forgiving regex for Claude's bolding
-        const match = cleanLine.match(/\*\*(.*?)\*\*[\s—]*(.*)/);
-        
-        return (
-          <View key={idx} style={[styles.taskRow, { backgroundColor: bgColor, borderColor }]}>
-            {line.includes('✅') && <Text style={styles.taskIcon}>✅</Text>}
-            {line.includes('⚠️') && <Text style={styles.taskIcon}>⚠️</Text>}
-            {line.includes('❌') && <Text style={styles.taskIcon}>❌</Text>}
-            <View style={styles.taskTextWrap}>
-              {match ? (
-                <>
-                  <Text style={styles.taskTitle}>{match[1].trim()}</Text>
-                  {match[2].trim() ? <Text style={styles.taskDesc}>{match[2].trim()}</Text> : null}
-                </>
-              ) : (
-                <Text style={styles.taskDesc}>{cleanLine}</Text>
-              )}
-            </View>
-          </View>
-        );
-      });
+            if (line.includes('✅')) {
+              tone = 'positive';
+              icon = 'checkmark-circle';
+              iconColor = STUDIO.positive;
+            } else if (line.includes('⚠️')) {
+              tone = 'warning';
+              icon = 'alert-circle';
+              iconColor = STUDIO.warning;
+            } else if (line.includes('❌')) {
+              tone = 'danger';
+              icon = 'close-circle';
+              iconColor = STUDIO.danger;
+            }
+
+            const cleanLine = line
+              .replace(/^(✅|⚠️|❌)\s*/, '')
+              .replace(/^[-*•]\s*/, '')
+              .replace(/\s*->\s*/g, ' → ');
+            const match = cleanLine.match(/\*\*(.*?)\*\*[\s—]*(.*)/);
+
+            return (
+              <View
+                key={idx}
+                style={[
+                  styles.reviewRow,
+                  tone === 'positive' && styles.reviewRowPositive,
+                  tone === 'warning' && styles.reviewRowWarning,
+                  tone === 'danger' && styles.reviewRowDanger,
+                ]}
+              >
+                {tone === 'neutral' ? (
+                  <View style={styles.neutralDot} />
+                ) : (
+                  <Ionicons name={icon} size={17} color={iconColor} style={{ marginTop: 1 }} />
+                )}
+                <View style={{ flex: 1, gap: 2 }}>
+                  {match ? (
+                    <>
+                      <Text style={styles.reviewTitle}>{match[1].trim()}</Text>
+                      {match[2].trim() ? <Text style={styles.reviewDesc}>{match[2].trim()}</Text> : null}
+                    </>
+                  ) : (
+                    <Text style={styles.reviewDesc}>{cleanLine}</Text>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      );
     }
 
     if (id === 'snapshot') {
-      const bullets = content.split('\n').filter(l => l.trim().length > 0);
-      return bullets.map((b, idx) => {
-        const cleanLine = b.replace(/^[✦\-*]\s*/, '');
-        const match = cleanLine.match(/\*\*(.*?)\*\*[\s—]*(.*)/);
-        return (
-          <View key={idx} style={styles.bulletRow}>
-            <View style={styles.bulletDot} />
-            <Text style={styles.bulletText}>
-              {match ? (
-                <>
-                  <Text style={{ fontWeight: '800', color: '#e5e7eb' }}>{match[1].trim()}</Text>
-                  {match[2].trim() ? <Text style={{ color: '#9ca3af' }}> {match[2].trim()}</Text> : null}
-                </>
-              ) : (
-                cleanLine
-              )}
-            </Text>
-          </View>
-        );
-      });
+      const bullets = content.split('\n').filter((l) => l.trim().length > 0);
+      return (
+        <View style={{ gap: 10 }}>
+          {bullets.map((b, idx) => {
+            const cleanLine = b.replace(/^[✦\-*]\s*/, '');
+            const match = cleanLine.match(/\*\*(.*?)\*\*[\s—]*(.*)/);
+            return (
+              <View key={idx} style={styles.bulletRow}>
+                <View style={styles.bulletDot} />
+                <Text style={styles.bulletText}>
+                  {match ? (
+                    <>
+                      <Text style={{ fontWeight: '600', color: STUDIO.text }}>{match[1].trim()}</Text>
+                      {match[2].trim() ? ` ${match[2].trim()}` : ''}
+                    </>
+                  ) : (
+                    cleanLine
+                  )}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      );
     }
 
     return <Text style={styles.paragraph}>{content}</Text>;
   };
 
-  // ─── Loading State with Skeletons ─────────────────────────────────────────
-  if (isLoading) {
-    return (
-      <SafeAreaView style={styles.root}>
-        <StatusBar barStyle="light-content" backgroundColor="#060e07" />
-        <View style={styles.header}>
-          <View style={{ width: 40 }} />
-          <Text style={styles.headerLabel}>WEEKLY SNAPSHOT</Text>
-          <View style={{ width: 40 }} />
-        </View>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          {[0, 1, 2, 3].map(i => <SkeletonCard key={i} delay={i * 100} />)}
-        </ScrollView>
-        <View style={styles.loadingFooter}>
-          <ActivityIndicator size="small" color="#22c55e" />
-          <Text style={styles.loadingTxt}>AI is reviewing your week...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  // ─── Error State ─────────────────────────────────────────────────────────
-  if (error) {
-    return (
-      <SafeAreaView style={styles.root}>
-        <StatusBar barStyle="light-content" backgroundColor="#060e07" />
-        <View style={styles.center}>
-          <Text style={styles.errorIcon}>⚠️</Text>
-          <Text style={styles.errorTxt}>{error}</Text>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-            <Text style={styles.backBtnTxt}>Go Back</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  // ─── Main Render ─────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#060e07" />
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtnSm} hitSlop={12}>
-          <Text style={styles.backArrow}>←</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerLabel}>WEEKLY SNAPSHOT</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <AppShell activeTab="journey" hideMobileNav>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scrollOuter, isDesktop && styles.scrollOuterDesktop]}
+      >
+        <View style={styles.container}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
+              <Ionicons name="arrow-back" size={18} color={STUDIO.textSecondary} />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <SectionLabel>Weekly Summary</SectionLabel>
+              <Text style={styles.title}>Week {Math.ceil(Number(weekEndDay) / 7)} Review</Text>
+            </View>
+            <Badge label={`Through Day ${weekEndDay}`} tone="brand" />
+          </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {sections.map((section, idx) => (
-          <AnimEntry key={section.id} delay={idx * 120} style={styles.card}>
-            <Text style={styles.cardTitle}>{section.title}</Text>
-            {renderSectionContent(section.id, section.content)}
-          </AnimEntry>
-        ))}
-        <View style={{ height: 40 }} />
+          {isLoading ? (
+            <View style={{ gap: 14 }}>
+              {[0, 1, 2].map((i) => (
+                <SkeletonCard key={i} />
+              ))}
+              <View style={styles.loadingNote}>
+                <ActivityIndicator size="small" color={STUDIO.brand} />
+                <Text style={styles.loadingTxt}>Compiling your weekly report…</Text>
+              </View>
+            </View>
+          ) : error ? (
+            <FeedbackState
+              icon="alert-circle-outline"
+              tone="danger"
+              title="Report Unavailable"
+              message={error}
+              actionLabel="Try Again"
+              onAction={fetchSnapshot}
+              secondaryLabel="Go Back"
+              onSecondary={() => router.back()}
+            />
+          ) : (
+            <View style={{ gap: 14 }}>
+              {sections.map((section) => (
+                <Card
+                  key={section.id}
+                  style={[
+                    styles.card,
+                    section.id === 'closing' && styles.closingCard,
+                  ]}
+                >
+                  <View style={styles.cardHeader}>
+                    <Ionicons
+                      name={section.icon}
+                      size={16}
+                      color={section.id === 'closing' ? STUDIO.brand : STUDIO.textSecondary}
+                    />
+                    <SectionLabel
+                      style={section.id === 'closing' ? { color: STUDIO.brand } : undefined}
+                    >
+                      {section.title}
+                    </SectionLabel>
+                  </View>
+                  {renderSectionContent(section.id, section.content)}
+                </Card>
+              ))}
+            </View>
+          )}
+        </View>
       </ScrollView>
-    </SafeAreaView>
+    </AppShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#060e07', paddingTop: Platform.OS === 'android' ? 30 : 0 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
-  
-  // Skeleton Styles
-  loadingFooter: { 
-    position: 'absolute', bottom: 40, left: 0, right: 0, 
-    justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10 
+  scrollOuter: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 44,
   },
-  loadingTxt: { color: '#22c55e', fontSize: 14, fontWeight: '600', letterSpacing: 0.5 },
-  skeletonHeader: { width: '45%', height: 14, backgroundColor: '#152215', borderRadius: 4, marginBottom: 16 },
-  skeletonLine: { width: '100%', height: 12, backgroundColor: '#111a11', borderRadius: 4, marginBottom: 10 },
-  
-  // Error Styles
-  errorIcon: { fontSize: 40, marginBottom: 12 },
-  errorTxt: { color: '#9ca3af', fontSize: 14, textAlign: 'center', lineHeight: 22, marginBottom: 20 },
-  backBtn: { backgroundColor: '#111a11', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: '#1c2c1c' },
-  backBtnTxt: { color: '#e5e7eb', fontWeight: '700' },
-  
-  // Header Styles
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10, backgroundColor: '#060e07' },
-  backBtnSm: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0f1d13', borderRadius: 12, borderWidth: 1, borderColor: '#1a3520' },
-  backArrow: { color: '#4ade80', fontSize: 18, fontWeight: '700' },
-  headerLabel: { color: '#22c55e', fontSize: 11, fontWeight: '900', letterSpacing: 2.5 },
-  
-  // Layout Styles
-  scroll: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 40 },
-  card: { backgroundColor: '#0a100a', borderRadius: 18, padding: 22, marginBottom: 16, borderWidth: 1, borderColor: '#152215' },
-  cardTitle: { color: '#4ade80', fontSize: 13, fontWeight: '900', letterSpacing: 1, marginBottom: 16 },
-  
-  // Text Styles
-  paragraph: { color: '#d1d5db', fontSize: 15, lineHeight: 24, fontWeight: '500' },
-  
-  // Bullet Styles (Snapshot)
-  bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12 },
-  bulletDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#22c55e', marginTop: 8, marginRight: 12 },
-  bulletText: { color: '#d1d5db', fontSize: 15, lineHeight: 24, flex: 1 },
-  
-  // Task Styles (Review)
-  taskRow: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 12, marginBottom: 8, borderWidth: 1 },
-  taskIcon: { fontSize: 18, marginRight: 12 },
-  taskTextWrap: { flex: 1 },
-  taskTitle: { color: '#f3f4f6', fontSize: 14, fontWeight: '800', marginBottom: 2 },
-  taskDesc: { color: '#9ca3af', fontSize: 13, fontWeight: '500', lineHeight: 18 },
+  scrollOuterDesktop: {
+    paddingHorizontal: 32,
+    paddingTop: 28,
+    paddingBottom: 56,
+  },
+  container: {
+    width: '100%',
+    maxWidth: 740,
+    alignSelf: 'center',
+    gap: 18,
+  },
+
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: STUDIO.borderSubtle,
+  },
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: STUDIO.radius.md,
+    backgroundColor: STUDIO.surface,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...STUDIO.webPointer,
+  },
+  title: {
+    color: STUDIO.text,
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    marginTop: 2,
+  },
+
+  card: {
+    padding: 20,
+    gap: 14,
+  },
+  closingCard: {
+    backgroundColor: STUDIO.surfaceElevated,
+    borderColor: STUDIO.brandBorder,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  paragraph: {
+    color: STUDIO.textSecondary,
+    fontSize: 14.5,
+    lineHeight: 22,
+  },
+  bulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  bulletDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: STUDIO.brand,
+    marginTop: 8,
+  },
+  bulletText: {
+    color: STUDIO.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    flex: 1,
+  },
+
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 12,
+    borderRadius: STUDIO.radius.md,
+    backgroundColor: STUDIO.surfaceInset,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+  },
+  reviewRowPositive: {
+    backgroundColor: STUDIO.positiveSoft,
+    borderColor: STUDIO.positiveBorder,
+  },
+  reviewRowWarning: {
+    backgroundColor: STUDIO.warningSoft,
+    borderColor: STUDIO.warningBorder,
+  },
+  reviewRowDanger: {
+    backgroundColor: STUDIO.dangerSoft,
+    borderColor: STUDIO.dangerBorder,
+  },
+  reviewTitle: {
+    color: STUDIO.text,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  neutralDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: STUDIO.brand,
+    marginTop: 7,
+  },
+  reviewDesc: {
+    color: STUDIO.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+
+  skeletonHeader: {
+    width: '38%',
+    height: 12,
+    backgroundColor: STUDIO.surfaceElevated,
+    borderRadius: 4,
+  },
+  skeletonLine: {
+    width: '100%',
+    height: 10,
+    backgroundColor: STUDIO.surfaceInset,
+    borderRadius: 4,
+  },
+  loadingNote: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  loadingTxt: {
+    color: STUDIO.textSecondary,
+    fontSize: 13,
+  },
 });

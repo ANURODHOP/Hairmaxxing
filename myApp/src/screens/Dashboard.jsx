@@ -1,83 +1,104 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
+  SafeAreaView,
+  StatusBar,
   Alert,
-  ActivityIndicator,
   Platform,
-} from "react-native";
-import { useRouter } from "expo-router";
-import { api } from "../services/api";
-import { useAuth } from "../context/AuthContext";
+  useWindowDimensions,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { STUDIO } from '../theme/tokens';
+import {
+  Badge,
+  Card,
+  LoadingState,
+  SectionLabel,
+  StudioButton,
+} from '../components/ui/Primitives';
 
 function showAlert(title, message) {
-  if (Platform.OS === "web" && typeof window !== "undefined") {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
     window.alert(`${title}: ${message}`);
     return;
   }
   Alert.alert(title, message);
 }
 
-const PLAN_COLORS = {
-  0: "#3B82F6", // Weekly - Blue
-  1: "#8B5CF6", // Monthly - Purple
-  2: "#10B981", // 3-Month - Green
-};
-
-const getPlanIndex = (title) => {
-  if (title === "Weekly") return 0;
-  if (title === "Monthly") return 1;
-  if (title === "3 Months") return 2;
-  return 1;
-};
-
-// Fallback plans — shown when RC returns 0 packages so UI is never blank/stuck
 const FALLBACK_PLANS = [
   {
-    identifier: "__weekly",
-    title: "Weekly",
-    price: "$6.00",
-    period: "/week",
-    pricePerMonth: "24.00",
-    description: "Billed weekly",
+    identifier: '__weekly',
+    title: 'Weekly',
+    price: '$6.00',
+    period: '/week',
+    pricePerMonth: '24.00',
+    description: 'Billed weekly. Flexible short-term access.',
     rawPackage: null,
   },
   {
-    identifier: "__monthly",
-    title: "Monthly",
-    price: "$22.00",
-    period: "/month",
-    pricePerMonth: "22.00",
-    description: "Billed monthly",
+    identifier: '__monthly',
+    title: 'Monthly',
+    price: '$22.00',
+    period: '/month',
+    pricePerMonth: '22.00',
+    description: 'Billed monthly. Recommended for steady tracking.',
+    badge: 'Most Popular',
     rawPackage: null,
   },
   {
-    identifier: "__3month",
-    title: "3 Months",
-    price: "$59.00",
-    period: "/3 months",
-    pricePerMonth: "19.67",
-    description: "Billed every 3 months",
+    identifier: '__3month',
+    title: '3 Months',
+    price: '$59.00',
+    period: '/3 months',
+    pricePerMonth: '19.67',
+    description: 'Billed quarterly. Matches the full 90-day protocol.',
+    badge: 'Best Value',
     rawPackage: null,
+  },
+];
+
+const DELIVERABLES = [
+  {
+    icon: 'scan-outline',
+    title: 'Three-Angle Assessment',
+    desc: 'Structured scoring across hairline, density, thickness, scalp health, shed control, and DHT blocking.',
+  },
+  {
+    icon: 'trending-up-outline',
+    title: '12-Week Growth Trajectory',
+    desc: 'Baseline-to-target projections updated as you complete weekly milestone check-ins.',
+  },
+  {
+    icon: 'calendar-outline',
+    title: '90-Day Daily Protocol',
+    desc: 'Personalized routine with scheduled wash days, targeted treatments, and offline sync.',
+  },
+  {
+    icon: 'document-text-outline',
+    title: 'Weekly Progress Reviews',
+    desc: 'Structured summaries reviewing consistency, milestones, and focus areas each week.',
   },
 ];
 
 export default function Dashboard() {
   const router = useRouter();
   const { user } = useAuth();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= STUDIO.layout.desktopBreakpoint;
+
   const [packages] = useState(FALLBACK_PLANS);
-  const [selectedPackageId, setSelectedPackageId] = useState("__monthly");
+  const [selectedPackageId, setSelectedPackageId] = useState('__monthly');
   const [loading, setLoading] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
   const [packagesLoading] = useState(false);
 
-
-  // ==========================================
-  // GATEKEEPER: If already premium, skip paywall
-  // ==========================================
   useEffect(() => {
     const checkAccess = async () => {
       if (!user) {
@@ -87,68 +108,59 @@ export default function Dashboard() {
       try {
         const res = await api.getUserStatus();
         if (res.isSubscribed) {
-          router.replace("/month");
+          router.replace('/month');
           return;
         }
         setIsChecking(false);
       } catch (error) {
-        console.warn("Dashboard check warning:", error?.message || error);
+        console.warn('Dashboard check warning:', error?.message || error);
         setIsChecking(false);
       }
     };
     checkAccess();
   }, [user, router]);
 
-  // Plans are available immediately in local demo mode
-
-  // ==========================================
-  // HANDLE PURCHASE
-  // ==========================================
   const handleSubscribe = () => {
     const displayPlans = packages.length > 0 ? packages : FALLBACK_PLANS;
     const activeId = selectedPackageId || displayPlans[1]?.identifier;
     const selectedPkg = displayPlans.find((p) => p.identifier === activeId);
 
-    // Route to demo checkout screen
     router.push({
-      pathname: "/DemoCheckout",
+      pathname: '/DemoCheckout',
       params: {
-        planId: selectedPkg.identifier.replace("__", ""),
+        planId: selectedPkg.identifier.replace('__', ''),
         price: selectedPkg.price,
         title: selectedPkg.title,
-      }
+      },
     });
   };
 
-  // ==========================================
-  // HANDLE RESTORE PURCHASES
-  // ==========================================
   const handleRestorePurchases = async () => {
     setLoading(true);
     try {
       const result = await api.restorePurchase();
       if (result.success && result.isPremium) {
-        showAlert("Success!", "Your purchases have been restored.");
-        router.replace("/month");
+        showAlert('Success', 'Your purchases have been restored.');
+        router.replace('/month');
       } else if (result.success) {
-        showAlert("No Purchases", "No previous purchases found to restore.");
+        showAlert('No Purchases', 'No previous purchases found to restore.');
       } else {
-        showAlert("Error", result.message || "Failed to restore purchases.");
+        showAlert('Error', result.message || 'Failed to restore purchases.');
       }
     } catch (error) {
-      console.error("Restore error:", error);
-      showAlert("Error", "Could not restore purchases.");
+      console.error('Restore error:', error);
+      showAlert('Error', 'Could not restore purchases.');
     } finally {
       setLoading(false);
     }
   };
 
-  // Loading screen while checking Firestore
   if (isChecking) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator color="#8B5CF6" size="large" />
-      </View>
+      <SafeAreaView style={styles.root}>
+        <StatusBar barStyle="light-content" backgroundColor={STUDIO.bg} />
+        <LoadingState label="Checking membership status…" />
+      </SafeAreaView>
     );
   }
 
@@ -156,360 +168,353 @@ export default function Dashboard() {
   const effectiveSelectedId = selectedPackageId || displayPlans[1]?.identifier;
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={STUDIO.bg} />
+
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, isDesktop && styles.scrollDesktop]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.logoCircle}>
-            <Text style={styles.logoText}>HM</Text>
+        <View style={styles.shell}>
+          <View style={styles.topBar}>
+            <TouchableOpacity
+              onPress={() => router.push('/Analyze')}
+              style={styles.backBtn}
+              hitSlop={10}
+            >
+              <Ionicons name="arrow-back" size={18} color={STUDIO.textSecondary} />
+              <Text style={styles.backTxt}>Analysis</Text>
+            </TouchableOpacity>
+            <View style={styles.brandInline}>
+              <View style={styles.brandMark}>
+                <Text style={styles.brandMarkTxt}>H</Text>
+              </View>
+              <Text style={styles.brandName}>Hairmaxxing</Text>
+            </View>
           </View>
-          <Text style={styles.title}>HairMaxxing Pro</Text>
-          <Text style={styles.subtitle}>
-            Unlock AI-powered hair analysis with personalized maxxing plans
-          </Text>
-        </View>
 
-        {/* Features */}
-        <View style={styles.featuresContainer}>
-          {[
-            "AI Hair Analysis (Front, Side, Top)",
-            "Future Hair Predictions",
-            "Progress Graph Tracking",
-            "Personalized Maxxing Plan",
-          ].map((feature, i) => (
-            <View key={i} style={styles.featureRow}>
-              <Text style={styles.featureCheck}>✓</Text>
-              <Text style={styles.featureText}>{feature}</Text>
-            </View>
-          ))}
-        </View>
+          <View style={[styles.layout, isDesktop ? styles.layoutRow : styles.layoutCol]}>
+            {/* Left column: Program overview & deliverables */}
+            <View style={[styles.leftCol, isDesktop && { flex: 1.05 }]}>
+              <Badge label="MEMBERSHIP" tone="brand" />
+              <Text style={styles.title}>HairMaxxing Pro</Text>
+              <Text style={styles.subtitle}>
+                Access the full 90-day care protocol, weekly progress reviews, and longitudinal
+                density tracking built on top of your baseline report.
+              </Text>
 
-        {/* Plan Selection */}
-        <View style={styles.plansContainer}>
-          <Text style={styles.sectionTitle}>Choose Your Plan</Text>
-
-          {packagesLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color="#8B5CF6" size="large" />
-              <Text style={styles.loadingText}>Loading plans...</Text>
-            </View>
-          ) : (
-            displayPlans.map((pkg) => {
-              const planIndex = getPlanIndex(pkg.title);
-              const color = PLAN_COLORS[planIndex] || "#8B5CF6";
-              const isPopular = pkg.title === "Monthly";
-              const badgeText = pkg.title === "3 Months" ? "BEST VALUE" : null;
-              const isSelected = effectiveSelectedId === pkg.identifier;
-
-              return (
-                <TouchableOpacity
-                  key={pkg.identifier}
-                  activeOpacity={0.8}
-                  onPress={() => setSelectedPackageId(pkg.identifier)}
-                  style={[
-                    styles.planCard,
-                    isSelected && {
-                      borderColor: color,
-                      backgroundColor: `${color}15`,
-                    },
-                  ]}
-                >
-                  {isPopular && (
-                    <View
-                      style={[styles.popularBadge, { backgroundColor: color }]}
-                    >
-                      <Text style={styles.popularText}>MOST POPULAR</Text>
+              <Card style={styles.deliverablesCard} padded={false}>
+                {DELIVERABLES.map((item, idx) => (
+                  <View
+                    key={item.title}
+                    style={[
+                      styles.deliverableRow,
+                      idx < DELIVERABLES.length - 1 && styles.deliverableBorder,
+                    ]}
+                  >
+                    <View style={styles.deliverableIcon}>
+                      <Ionicons name={item.icon} size={17} color={STUDIO.brand} />
                     </View>
-                  )}
-                  {badgeText && (
-                    <View
-                      style={[styles.popularBadge, { backgroundColor: color }]}
-                    >
-                      <Text style={styles.popularText}>{badgeText}</Text>
-                    </View>
-                  )}
-
-                  <View style={styles.planContent}>
-                    <View>
-                      <Text style={styles.planName}>{pkg.title}</Text>
-                      <View style={styles.priceRow}>
-                        <Text style={styles.planPrice}>{pkg.price}</Text>
-                        <Text style={styles.planInterval}>{pkg.period}</Text>
-                      </View>
-                      {pkg.pricePerMonth && (
-                        <Text style={styles.pricePerMonth}>
-                          ${pkg.pricePerMonth}/month
-                        </Text>
-                      )}
-                    </View>
-
-                    <View
-                      style={[
-                        styles.radioOuter,
-                        isSelected && { borderColor: color },
-                      ]}
-                    >
-                      {isSelected && (
-                        <View
-                          style={[
-                            styles.radioInner,
-                            { backgroundColor: color },
-                          ]}
-                        />
-                      )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.deliverableTitle}>{item.title}</Text>
+                      <Text style={styles.deliverableDesc}>{item.desc}</Text>
                     </View>
                   </View>
-                </TouchableOpacity>
-              );
-            })
-          )}
+                ))}
+              </Card>
+            </View>
+
+            {/* Right column: Plan selector & checkout CTA */}
+            <View style={[styles.rightCol, isDesktop && { flex: 0.95 }]}>
+              <Card style={styles.planPanel}>
+                <SectionLabel style={{ marginBottom: 14 }}>Choose Your Plan</SectionLabel>
+
+                <View style={styles.planList}>
+                  {displayPlans.map((pkg) => {
+                    const isSelected = effectiveSelectedId === pkg.identifier;
+                    return (
+                      <TouchableOpacity
+                        key={pkg.identifier}
+                        activeOpacity={0.85}
+                        onPress={() => setSelectedPackageId(pkg.identifier)}
+                        style={[styles.planCard, isSelected && styles.planCardSelected]}
+                      >
+                        <View style={styles.planHeaderRow}>
+                          <View style={styles.planTitleRow}>
+                            <View style={[styles.radioOuter, isSelected && styles.radioOuterActive]}>
+                              {isSelected ? <View style={styles.radioInner} /> : null}
+                            </View>
+                            <Text style={styles.planName}>{pkg.title}</Text>
+                          </View>
+                          {pkg.badge ? (
+                            <Badge
+                              label={pkg.badge}
+                              tone={isSelected ? 'brand' : 'neutral'}
+                            />
+                          ) : null}
+                        </View>
+
+                        <View style={styles.planPriceBlock}>
+                          <View style={styles.priceLine}>
+                            <Text style={[styles.planPrice, STUDIO.tabular]}>{pkg.price}</Text>
+                            <Text style={styles.planInterval}>{pkg.period}</Text>
+                          </View>
+                          <Text style={[styles.planSub, STUDIO.tabular]}>
+                            ${pkg.pricePerMonth}/month effective · {pkg.description}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <StudioButton
+                  label="Unlock Premium →"
+                  onPress={handleSubscribe}
+                  loading={loading}
+                  disabled={packagesLoading}
+                  fullWidth
+                  style={{ marginTop: 18 }}
+                />
+
+                <StudioButton
+                  label="Restore purchases"
+                  variant="ghost"
+                  onPress={handleRestorePurchases}
+                  disabled={loading || packagesLoading}
+                  fullWidth
+                  style={{ marginTop: 6 }}
+                />
+
+                <Text style={styles.termsText}>
+                  Demo checkout mode enabled. Cancel anytime with zero hidden charges.
+                </Text>
+              </Card>
+            </View>
+          </View>
         </View>
-
-        {/* Subscribe Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleSubscribe}
-          disabled={loading || packagesLoading}
-          style={[
-            styles.subscribeButton,
-            (loading || packagesLoading) && styles.subscribeButtonDisabled,
-          ]}
-        >
-          {loading ? (
-            <ActivityIndicator color="#000" size="small" />
-          ) : (
-            <Text style={styles.subscribeText}>Unlock Premium →</Text>
-          )}
-        </TouchableOpacity>
-
-        {/* Restore Purchases */}
-        <TouchableOpacity
-          onPress={handleRestorePurchases}
-          disabled={loading || packagesLoading}
-        >
-          <Text style={styles.restoreText}>Restore purchases</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.termsText}>
-          Secure payments via App Store or Google Play. Cancel anytime.
-        </Text>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    backgroundColor: "#000000",
-  },
-  centered: {
-    justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: STUDIO.bg,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 60,
+    flexGrow: 1,
+    paddingHorizontal: 18,
+    paddingTop: 20,
     paddingBottom: 40,
   },
-  header: {
-    alignItems: "center",
-    marginBottom: 40,
+  scrollDesktop: {
+    paddingHorizontal: 36,
+    paddingTop: 32,
+    paddingBottom: 56,
   },
-  logoCircle: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: "#1a1a2e",
-    borderWidth: 2,
-    borderColor: "#8B5CF6",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
+  shell: {
+    width: '100%',
+    maxWidth: STUDIO.layout.maxContentWidth,
+    alignSelf: 'center',
   },
-  logoText: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "bold",
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 20,
+    marginBottom: 28,
+    borderBottomWidth: 1,
+    borderBottomColor: STUDIO.borderSubtle,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: STUDIO.radius.md,
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+    backgroundColor: STUDIO.surface,
+    ...STUDIO.webPointer,
+  },
+  backTxt: {
+    color: STUDIO.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  brandInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brandMark: {
+    width: 26,
+    height: 26,
+    borderRadius: STUDIO.radius.sm,
+    backgroundColor: STUDIO.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandMarkTxt: {
+    color: STUDIO.textInverse,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  brandName: {
+    color: STUDIO.text,
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  layout: {
+    gap: 28,
+  },
+  layoutRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  layoutCol: {
+    flexDirection: 'column',
+  },
+  leftCol: {
+    gap: 14,
   },
   title: {
-    color: "#FFFFFF",
-    fontSize: 28,
-    fontWeight: "bold",
-    marginBottom: 8,
+    color: STUDIO.text,
+    fontSize: 34,
+    fontWeight: '700',
+    letterSpacing: -0.9,
+    lineHeight: 40,
   },
   subtitle: {
-    color: "#888888",
-    fontSize: 15,
-    textAlign: "center",
+    color: STUDIO.textSecondary,
+    fontSize: 14.5,
     lineHeight: 22,
-    maxWidth: 300,
+    maxWidth: 460,
   },
-  featuresContainer: {
-    backgroundColor: "#0a0a0a",
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
+  deliverablesCard: {
+    marginTop: 10,
+    overflow: 'hidden',
+  },
+  deliverableRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    padding: 18,
+  },
+  deliverableBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: STUDIO.borderSubtle,
+  },
+  deliverableIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: STUDIO.radius.md,
+    backgroundColor: STUDIO.surfaceElevated,
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: STUDIO.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  featureRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 14,
+  deliverableTitle: {
+    color: STUDIO.text,
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 3,
   },
-  featureCheck: {
-    color: "#10B981",
-    fontSize: 16,
-    fontWeight: "bold",
-    marginRight: 12,
-  },
-  featureText: {
-    color: "#CCCCCC",
-    fontSize: 15,
-  },
-  errorBanner: {
-    backgroundColor: "#1a0a00",
-    borderWidth: 1,
-    borderColor: "#f59e0b",
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
-  },
-  errorBannerTitle: {
-    color: "#f59e0b",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  errorBannerDetail: {
-    color: "#d97706",
-    fontSize: 12,
-    marginTop: 8,
+  deliverableDesc: {
+    color: STUDIO.textSecondary,
+    fontSize: 12.5,
     lineHeight: 18,
   },
-  plansContainer: {
-    marginBottom: 24,
+  rightCol: {
+    width: '100%',
   },
-  sectionTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 16,
+  planPanel: {
+    padding: 22,
   },
-  loadingContainer: {
-    alignItems: "center",
-    padding: 20,
-  },
-  loadingText: {
-    color: "#888888",
-    fontSize: 14,
-    marginTop: 12,
+  planList: {
+    gap: 10,
   },
   planCard: {
-    backgroundColor: "#0a0a0a",
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: "#1a1a1a",
-    padding: 20,
-    marginBottom: 12,
-    position: "relative",
-    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: STUDIO.border,
+    backgroundColor: STUDIO.surfaceInset,
+    borderRadius: STUDIO.radius.md,
+    padding: 16,
+    gap: 10,
+    ...STUDIO.webPointer,
   },
-  planCardFallback: {
-    opacity: 0.75,
+  planCardSelected: {
+    borderColor: STUDIO.brandBorder,
+    backgroundColor: STUDIO.surfaceElevated,
   },
-  popularBadge: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderBottomLeftRadius: 12,
+  planHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
   },
-  popularText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "bold",
-    letterSpacing: 0.5,
-  },
-  planContent: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  planName: {
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  priceRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-  },
-  planPrice: {
-    color: "#FFFFFF",
-    fontSize: 26,
-    fontWeight: "bold",
-    marginRight: 6,
-  },
-  planInterval: {
-    color: "#666666",
-    fontSize: 14,
-  },
-  pricePerMonth: {
-    color: "#888888",
-    fontSize: 12,
-    marginTop: 2,
-  },
-  fallbackNote: {
-    color: "#f59e0b",
-    fontSize: 11,
-    marginTop: 2,
-    fontStyle: "italic",
+  planTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   radioOuter: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: "#333333",
-    justifyContent: "center",
-    alignItems: "center",
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: STUDIO.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOuterActive: {
+    borderColor: STUDIO.brand,
   },
   radioInner: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: STUDIO.brand,
   },
-  subscribeButton: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    padding: 18,
-    alignItems: "center",
-    marginBottom: 12,
+  planName: {
+    color: STUDIO.text,
+    fontSize: 15,
+    fontWeight: '600',
   },
-  subscribeText: {
-    color: "#000000",
-    fontSize: 17,
-    fontWeight: "bold",
+  planPriceBlock: {
+    paddingLeft: 28,
+    gap: 4,
   },
-  subscribeButtonDisabled: {
-    opacity: 0.6,
+  priceLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
   },
-  restoreText: {
-    color: "#8B5CF6",
-    fontSize: 14,
-    textAlign: "center",
-    marginBottom: 20,
-    fontWeight: "500",
+  planPrice: {
+    color: STUDIO.text,
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  planInterval: {
+    color: STUDIO.textMuted,
+    fontSize: 12.5,
+  },
+  planSub: {
+    color: STUDIO.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
   },
   termsText: {
-    color: "#555555",
-    fontSize: 12,
-    textAlign: "center",
+    color: STUDIO.textMuted,
+    fontSize: 11.5,
+    textAlign: 'center',
+    marginTop: 10,
+    lineHeight: 16,
   },
 });

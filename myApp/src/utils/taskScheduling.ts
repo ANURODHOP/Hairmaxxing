@@ -87,6 +87,7 @@ export interface TaskState {
 export interface TaskDef {
   key: keyof TaskState;
   emoji: string;
+  icon?: string;
   title: string;
   subtitle: string;
   color: string;
@@ -98,36 +99,40 @@ export const BASE_TASKS: TaskDef[] = [
   {
     key: 'scalpMassage',
     emoji: '💆',
+    icon: 'hand-left-outline',
     title: 'Scalp Stimulation',
     subtitle: '5-minute targeted massage to boost circulation',
-    color: '#22c55e',
+    color: '#C9A96E',
   },
   {
     key: 'topicalTreatment',
     emoji: '💧',
+    icon: 'water-outline',
     title: 'Topical Treatment',
     subtitle: 'Apply prescribed serum or hair growth oil',
-    color: '#34d399',
+    color: '#3E9B78',
   },
   {
     key: 'hydration',
     emoji: '🫗',
+    icon: 'beaker-outline',
     title: 'Hydration Goal',
     subtitle: 'Log 2.5L of water intake for the day',
-    color: '#4ade80',
+    color: '#6E8FBD',
   },
   {
     key: 'nutrientIntake',
     emoji: '💊',
+    icon: 'medkit-outline',
     title: 'Nutrient Intake',
     subtitle: 'Confirm daily Biotin & Zinc vitamins taken',
-    color: '#86efac',
+    color: '#C9A96E',
   },
 ];
 
 // For backward-compat — keep TASKS exported (used in older screens)
 export const TASKS: TaskDef[] = [
-  { key: 'washDay', emoji: '🚿', title: 'Wash Day', subtitle: 'Strict 72-hour scalp sebum reset', color: '#10b981' },
+  { key: 'washDay', emoji: '🚿', icon: 'sparkles-outline', title: 'Wash Day', subtitle: 'Strict 72-hour scalp sebum reset', color: '#3E9B78' },
   ...BASE_TASKS,
 ];
 
@@ -142,80 +147,90 @@ export const PROBLEM_TASK_MAP: Record<string, TaskDef[]> = {
     {
       key: 'antiSheddingOil',
       emoji: '🌿',
+      icon: 'leaf-outline',
       title: 'Anti-Shedding Oil',
       subtitle: 'Apply rosemary or bhringraj oil to scalp roots',
-      color: '#10b981',
+      color: '#3E9B78',
     },
     {
       key: 'coldRinse',
       emoji: '❄️',
+      icon: 'snow-outline',
       title: 'Cold Water Rinse',
       subtitle: 'Finish shower with 30-sec cold rinse to seal follicles',
-      color: '#06b6d4',
+      color: '#6E8FBD',
     },
   ],
   dandruff: [
     {
       key: 'antiFungalShampoo',
       emoji: '🧴',
+      icon: 'flask-outline',
       title: 'Anti-Fungal Shampoo',
       subtitle: 'Use ketoconazole shampoo on affected areas',
-      color: '#8b5cf6',
+      color: '#6E8FBD',
     },
     {
       key: 'teaTreeTreatment',
       emoji: '🌱',
+      icon: 'flower-outline',
       title: 'Tea Tree Treatment',
       subtitle: 'Apply diluted tea tree oil to scalp for 10 minutes',
-      color: '#059669',
+      color: '#3E9B78',
     },
   ],
   thinning: [
     {
       key: 'dermaRoller',
       emoji: '🔵',
+      icon: 'grid-outline',
       title: 'Derma Roller',
       subtitle: '0.5mm derma roller on thin areas to boost absorption',
-      color: '#3b82f6',
+      color: '#6E8FBD',
     },
     {
       key: 'minoxidilApplication',
       emoji: '💉',
+      icon: 'eyedrop-outline',
       title: 'Minoxidil Application',
       subtitle: 'Apply minoxidil solution to thinning zones',
-      color: '#f59e0b',
+      color: '#D49A45',
     },
   ],
   receding: [
     {
       key: 'hairlineStimulation',
       emoji: '👆',
+      icon: 'finger-print-outline',
       title: 'Hairline Stimulation',
       subtitle: '3-minute focused massage on hairline temples',
-      color: '#ec4899',
+      color: '#C9A96E',
     },
     {
       key: 'castoroilMassage',
       emoji: '🫒',
+      icon: 'color-fill-outline',
       title: 'Castor Oil Massage',
       subtitle: 'Massage warm castor oil along hairline before bed',
-      color: '#a78bfa',
+      color: '#C9A96E',
     },
   ],
   density: [
     {
       key: 'plateletRichPlasmaRoutine',
       emoji: '🩸',
+      icon: 'pulse-outline',
       title: 'PRP-Prep Routine',
       subtitle: 'Scalp exfoliation + circulation booster for density',
-      color: '#ef4444',
+      color: '#D49A45',
     },
     {
       key: 'densityBoosterSerum',
       emoji: '✨',
+      icon: 'layers-outline',
       title: 'Density Booster Serum',
       subtitle: 'Apply peptide-based density serum to crown area',
-      color: '#f97316',
+      color: '#C9A96E',
     },
   ],
   // 'none' → no extra tasks, just base

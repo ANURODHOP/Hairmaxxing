@@ -2,21 +2,15 @@ import React from 'react';
 import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../theme/colors';
-
-const TABS = [
-  { id: 'journey', label: 'Journey', icon: 'compass-outline', activeIcon: 'compass', route: '/month' },
-  { id: 'potential', label: 'Potential', icon: 'analytics-outline', activeIcon: 'analytics', route: '/potential' },
-  { id: 'streak', label: 'Streak', icon: 'flame-outline', activeIcon: 'flame', route: '/streak' },
-  { id: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person', route: '/Profile' },
-];
+import { STUDIO } from '../theme/tokens';
+import { NAV_ITEMS } from './AppShell';
 
 export default function BottomNavbar({ activeTab = 'journey' }) {
   const router = useRouter();
 
   return (
     <View style={styles.nav}>
-      {TABS.map((tab) => {
+      {NAV_ITEMS.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
           <TouchableOpacity
@@ -25,16 +19,15 @@ export default function BottomNavbar({ activeTab = 'journey' }) {
             onPress={() => router.push(tab.route)}
             activeOpacity={0.75}
           >
-            <View style={[styles.navChip, isActive && styles.navActiveChip]}>
-              <Ionicons
-                name={isActive ? tab.activeIcon : tab.icon}
-                size={20}
-                color={isActive ? COLORS.primary : '#8E8E93'}
-              />
-            </View>
+            <Ionicons
+              name={isActive ? tab.activeIcon : tab.icon}
+              size={20}
+              color={isActive ? STUDIO.text : STUDIO.textMuted}
+            />
             <Text style={isActive ? styles.navLabelActive : styles.navLabel}>
               {tab.label}
             </Text>
+            <View style={[styles.indicator, { opacity: isActive ? 1 : 0 }]} />
           </TouchableOpacity>
         );
       })}
@@ -45,37 +38,33 @@ export default function BottomNavbar({ activeTab = 'journey' }) {
 const styles = StyleSheet.create({
   nav: {
     flexDirection: 'row',
-    backgroundColor: '#050505',
+    backgroundColor: STUDIO.sidebar,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
-    paddingVertical: 8,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 12,
+    borderTopColor: STUDIO.border,
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
   },
   navItem: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
-  },
-  navChip: {
-    borderRadius: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 5,
-  },
-  navActiveChip: {
-    backgroundColor: 'rgba(0,200,83,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(0,200,83,0.28)',
+    gap: 3,
+    ...STUDIO.webPointer,
   },
   navLabel: {
-    color: '#8E8E93',
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.3,
+    color: STUDIO.textMuted,
+    fontSize: 10.5,
+    fontWeight: '500',
   },
   navLabelActive: {
-    color: COLORS.primary,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    color: STUDIO.text,
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  indicator: {
+    width: 14,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: STUDIO.brand,
+    marginTop: 2,
   },
 });
