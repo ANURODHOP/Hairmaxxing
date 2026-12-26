@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "HairMaxing",
+    "name": "Hairmaxxing",
     "slug": "hairmaxing",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
 
     "scheme": "hairmaxing",
 
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
 
     "ios": {
@@ -23,7 +23,7 @@
 
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#E6F4FE"
+        "backgroundColor": "#0F0E0D"
       },
 
       "googleServicesFile": "./google-services.json"
@@ -43,7 +43,7 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#0F0E0D"
         }
       ],
 

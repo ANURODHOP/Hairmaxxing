@@ -1,50 +1,11 @@
 {
-  "name": "hairmaxxing-bundle",
+  "name": "hairmaxxing",
   "version": "1.0.0",
-  "description": "Self-contained HairMaxxing desktop, PWA, and Android bundle",
-  "author": "Anurodh Prasai",
-  "main": "electron/main.cjs",
+  "description": "Self-contained Hairmaxxing mobile (Android APK) and PWA application",
   "scripts": {
     "build": "npm --prefix myApp run build",
     "lint": "npm --prefix myApp run lint",
-    "electron:start": "electron .",
-    "electron:build": "npm run build && electron-builder --win"
-  },
-  "build": {
-    "appId": "com.anurodh.hairmaxxing",
-    "productName": "HairMaxxing",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "electron/**/*",
-      "myApp/assets/images/icon.png",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "myApp/dist",
-        "to": "web-dist",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "icon": "myApp/assets/images/icon.png",
-      "signAndEditExecutable": false
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
-  },
-  "devDependencies": {
-    "electron": "^35.1.5",
-    "electron-builder": "^25.1.8"
+    "android:apk": "powershell -NoProfile -Command \"Set-Location myApp/android; .\\gradlew.bat assembleRelease\"",
+    "android:bundle": "powershell -NoProfile -Command \"Set-Location myApp/android; .\\gradlew.bat bundleRelease\""
   }
 }
