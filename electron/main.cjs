@@ -3,7 +3,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const DIST_DIR = path.resolve(__dirname, '..', 'myApp', 'dist');
+const DIST_DIR = app.isPackaged
+  ? path.join(process.resourcesPath, 'web-dist')
+  : path.resolve(__dirname, '..', 'myApp', 'dist');
+
+const STATIC_EXT_RE = /\.(js|css|json|png|jpg|jpeg|svg|ico|ttf|woff|woff2|webp|avif|map)$/i;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -45,6 +49,11 @@ function resolveDistFile(urlPath) {
     return indexCandidate;
   }
 
+  // Never serve index.html for a missing binary/font/image/script asset
+  if (STATIC_EXT_RE.test(safeRel)) {
+    return null;
+  }
+
   return path.join(DIST_DIR, 'index.html');
 }
 
@@ -52,6 +61,11 @@ function startStaticServer() {
   return new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
       const filePath = resolveDistFile(req.url);
+      if (!filePath) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
       const ext = path.extname(filePath).toLowerCase();
       res.writeHead(200, {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
@@ -76,12 +90,12 @@ async function createWindow() {
   const baseUrl = await startStaticServer();
 
   mainWindow = new BrowserWindow({
-    width: 460,
-    height: 860,
-    minWidth: 380,
-    minHeight: 700,
-    backgroundColor: '#000000',
-    title: 'HairMaxxing',
+    width: 1240,
+    height: 820,
+    minWidth: 340,
+    minHeight: 620,
+    backgroundColor: '#0F0E0D',
+    title: 'Hairmaxxing — Care Atelier',
     autoHideMenuBar: true,
     icon: path.resolve(__dirname, '..', 'myApp', 'assets', 'images', 'icon.png'),
     webPreferences: {
@@ -92,7 +106,11 @@ async function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('http://127.0.0.1:')) {
+    if (
+      url.startsWith('http://127.0.0.1:') ||
+      url.startsWith('https://accounts.google.com') ||
+      url.includes('firebaseapp.com')
+    ) {
       return { action: 'allow' };
     }
     shell.openExternal(url);

@@ -17,15 +17,15 @@ async function buildPwa() {
   }
 
   const manifest = {
-    name: 'HairMaxxing',
-    short_name: 'HairMaxxing',
-    description: 'AI-powered hair analysis, daily routine tracking, and 90-day transformation roadmap.',
+    name: 'Hairmaxxing — Care Atelier',
+    short_name: 'Hairmaxxing',
+    description: 'Precision hair assessment, daily protocol tracking, and 90-day roadmap — runs 100% standalone.',
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    orientation: 'portrait',
-    background_color: '#000000',
-    theme_color: '#0a0a0f',
+    orientation: 'any',
+    background_color: '#0F0E0D',
+    theme_color: '#141210',
     icons: [
       {
         src: '/icon-192.png',
